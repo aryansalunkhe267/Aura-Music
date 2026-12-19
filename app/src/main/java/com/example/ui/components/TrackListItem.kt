@@ -284,19 +284,6 @@ fun TrackListItem(
                         )
                     }
 
-                    if (onEditMetadata != null) {
-                        DropdownMenuItem(
-                            text = { Text("Edit Tag & Title", color = OneUITextPrimary) },
-                            onClick = {
-                                onEditMetadata()
-                                showMenu = false
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        )
-                    }
-
                     // Virtual Deletion: Remove from App (Sets isHidden = true)
                     if (onToggleSoftHide != null) {
                         DropdownMenuItem(

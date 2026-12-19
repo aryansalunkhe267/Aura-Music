@@ -241,23 +241,6 @@ fun TrackListItem(
                         )
                     }
 
-                    if (onToggleFavorite != null) {
-                        DropdownMenuItem(
-                            text = { Text(if (song.isFavorite) "Remove from Favorites" else "Add to Favorites", color = OneUITextPrimary) },
-                            onClick = {
-                                onToggleFavorite()
-                                showMenu = false
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    if (song.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = null,
-                                    tint = Color(0xFFFF2A6D)
-                                )
-                            }
-                        )
-                    }
-
                     if (onAddToPlaylistClick != null) {
                         DropdownMenuItem(
                             text = { Text("Add to Playlist", color = OneUITextPrimary) },

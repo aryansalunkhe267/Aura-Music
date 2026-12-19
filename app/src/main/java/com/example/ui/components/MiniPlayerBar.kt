@@ -77,14 +77,12 @@ fun MiniPlayerBar(
             .testTag("mini_player_bar")
     ) {
         // Signature Samsung Music top slim progress indicator
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .align(Alignment.TopCenter),
+        WavyProgressLine(
+            progress = progress,
+            isPlaying = isPlaying,
             color = SpotifyGreen,
-            trackColor = Color.White.copy(alpha = 0.1f)
+            trackColor = Color.White.copy(alpha = 0.15f),
+            modifier = Modifier.align(Alignment.TopCenter)
         )
 
         Row(

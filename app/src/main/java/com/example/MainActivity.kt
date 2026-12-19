@@ -301,7 +301,6 @@ class MainActivity : ComponentActivity() {
                                             durationMs = durationMs,
                                             onPlayPauseClick = { PlaybackManager.playPause() },
                                             onNextClick = { PlaybackManager.playNext() },
-                                            onPreviousClick = { PlaybackManager.playPrevious() },
                                             onToggleFavorite = {
                                                 currentSong?.let { target ->
                                                     coroutineScope.launch {

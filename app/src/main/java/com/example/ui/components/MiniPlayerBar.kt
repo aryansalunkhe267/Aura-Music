@@ -45,7 +45,6 @@ import com.example.ui.theme.SpotifyGreen
 import com.example.utils.CachedSongArtwork
 import com.example.utils.cleanMetadataString
 import com.example.utils.rememberDebouncedClick
-import com.example.utils.swipeToChangeTrack
 
 @Composable
 fun MiniPlayerBar(
@@ -56,7 +55,6 @@ fun MiniPlayerBar(
     onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
     onToggleFavorite: (() -> Unit)? = null,
-    onPreviousClick: (() -> Unit)? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -75,10 +73,6 @@ fun MiniPlayerBar(
             .fillMaxWidth()
             .height(72.dp)
             .background(OneUICardElevated)
-            .swipeToChangeTrack(
-                onSwipeLeft = { onNextClick() },
-                onSwipeRight = { onPreviousClick?.invoke() }
-            )
             .clickable { onClick() }
             .testTag("mini_player_bar")
     ) {

@@ -703,10 +703,38 @@ object PlaybackManager {
                     if (player.duration > 0) {
                         _durationMs.value = player.duration
                     }
+                    applyCrossfadeVolume(player)
                 }
                 delay(100L) // 100ms ultra-smooth scrub and synced lyrics updates
             }
         }
+    }
+
+    /**
+     * Smooth fade transition between tracks: fades the end of the current track out and the
+     * start of the next track in, over the number of seconds chosen in Settings (0 = off).
+     * Skipped for live radio / unknown duration, very short tracks and repeat-one.
+     */
+    private fun applyCrossfadeVolume(player: ExoPlayer) {
+        val fadeMs = try {
+            com.example.PulseMusicApp.instance.settingsManager.crossfadeSeconds.value * 1000L
+        } catch (e: Exception) {
+            0L
+        }
+        val duration = player.duration
+        val eligible = fadeMs > 0L &&
+            duration > fadeMs * 2 &&
+            _repeatMode.value != RepeatMode.ONE
+        if (!eligible) {
+            if (player.volume != 1f) player.volume = 1f
+            return
+        }
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val remaining = (duration - position).coerceAtLeast(0L)
+        val fadeIn = (position.toFloat() / fadeMs).coerceIn(0f, 1f)
+        val fadeOut = (remaining.toFloat() / fadeMs).coerceIn(0f, 1f)
+        val target = minOf(fadeIn, fadeOut)
+        if (kotlin.math.abs(player.volume - target) > 0.01f) player.volume = target
     }
 
     private fun stopProgressTracker() {

@@ -358,6 +358,32 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
+                            Text("Crossfade", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OneUITextPrimary)
+                            Text("Fade out and in between songs", fontSize = 12.sp, color = OneUITextSecondary)
+                        }
+                        Text(
+                            if (crossfade == 0) "Off" else "${crossfade}s",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Slider(
+                        value = crossfade.toFloat(),
+                        onValueChange = { settingsManager.setCrossfadeSeconds(it.toInt()) },
+                        valueRange = 0f..12f,
+                        steps = 11,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
                             Text("Storage Cache", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OneUITextPrimary)
                             Text("Cached cover art and online queries", fontSize = 12.sp, color = OneUITextSecondary)
                         }

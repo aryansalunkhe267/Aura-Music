@@ -241,23 +241,6 @@ fun TrackListItem(
                         )
                     }
 
-                    if (onToggleFavorite != null) {
-                        DropdownMenuItem(
-                            text = { Text(if (song.isFavorite) "Remove from Favorites" else "Add to Favorites", color = OneUITextPrimary) },
-                            onClick = {
-                                onToggleFavorite()
-                                showMenu = false
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    if (song.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = null,
-                                    tint = Color(0xFFFF2A6D)
-                                )
-                            }
-                        )
-                    }
-
                     if (onAddToPlaylistClick != null) {
                         DropdownMenuItem(
                             text = { Text("Add to Playlist", color = OneUITextPrimary) },
@@ -280,19 +263,6 @@ fun TrackListItem(
                             },
                             leadingIcon = {
                                 Icon(Icons.Default.ContentCut, contentDescription = null, tint = OneUITextPrimary)
-                            }
-                        )
-                    }
-
-                    if (onEditMetadata != null) {
-                        DropdownMenuItem(
-                            text = { Text("Edit Tag & Title", color = OneUITextPrimary) },
-                            onClick = {
-                                onEditMetadata()
-                                showMenu = false
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Default.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             }
                         )
                     }

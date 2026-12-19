@@ -53,6 +53,7 @@ object PlaybackManager {
     fun isPlayerPlaying(): Boolean = exoPlayer?.isPlaying ?: _isPlaying.value
 
     private var progressJob: Job? = null
+    private var flagSyncJob: Job? = null
     private var pendingPlaySong: SongEntity? = null
     private var pendingPlayQueue: List<SongEntity>? = null
 
@@ -100,6 +101,43 @@ object PlaybackManager {
         appContext = context.applicationContext
         repository = repo
         personalizationRepository = personalizationRepo
+        startFlagSync()
+    }
+
+    /**
+     * The player screens render their own copy of the current song. Without this the heart
+     * (favorite) and eye (hide) icons never changed after tapping, because the database was
+     * updated but the copy held by the player was stale.
+     */
+    private fun startFlagSync() {
+        flagSyncJob?.cancel()
+        flagSyncJob = mainScope.launch {
+            repository.allSongsFlow.collect { dbSongs ->
+                val byId = dbSongs.associateBy { it.id }
+
+                fun SongEntity.synced(): SongEntity {
+                    val db = byId[id] ?: return this
+                    return if (db.isFavorite == isFavorite &&
+                        db.isHidden == isHidden &&
+                        db.isHiddenFromLibrary == isHiddenFromLibrary
+                    ) this else copy(
+                        isFavorite = db.isFavorite,
+                        isHidden = db.isHidden,
+                        isHiddenFromLibrary = db.isHiddenFromLibrary
+                    )
+                }
+
+                _currentSong.value?.let { cur ->
+                    val updated = cur.synced()
+                    if (updated !== cur) _currentSong.value = updated
+                }
+                val oldQueue = _queue.value
+                val newQueue = oldQueue.map { it.synced() }
+                if (newQueue.indices.any { newQueue[it] !== oldQueue[it] }) {
+                    _queue.value = newQueue
+                }
+            }
+        }
     }
 
     /**
@@ -703,10 +741,38 @@ object PlaybackManager {
                     if (player.duration > 0) {
                         _durationMs.value = player.duration
                     }
+                    applyCrossfadeVolume(player)
                 }
                 delay(100L) // 100ms ultra-smooth scrub and synced lyrics updates
             }
         }
+    }
+
+    /**
+     * Smooth fade transition between tracks: fades the end of the current track out and the
+     * start of the next track in, over the number of seconds chosen in Settings (0 = off).
+     * Skipped for live radio / unknown duration, very short tracks and repeat-one.
+     */
+    private fun applyCrossfadeVolume(player: ExoPlayer) {
+        val fadeMs = try {
+            com.example.PulseMusicApp.instance.settingsManager.crossfadeSeconds.value * 1000L
+        } catch (e: Exception) {
+            0L
+        }
+        val duration = player.duration
+        val eligible = fadeMs > 0L &&
+            duration > fadeMs * 2 &&
+            _repeatMode.value != RepeatMode.ONE
+        if (!eligible) {
+            if (player.volume != 1f) player.volume = 1f
+            return
+        }
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val remaining = (duration - position).coerceAtLeast(0L)
+        val fadeIn = (position.toFloat() / fadeMs).coerceIn(0f, 1f)
+        val fadeOut = (remaining.toFloat() / fadeMs).coerceIn(0f, 1f)
+        val target = minOf(fadeIn, fadeOut)
+        if (kotlin.math.abs(player.volume - target) > 0.01f) player.volume = target
     }
 
     private fun stopProgressTracker() {

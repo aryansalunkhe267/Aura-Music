@@ -112,6 +112,7 @@ import com.example.utils.LrcParser
 import com.example.utils.LyricLine
 import com.example.utils.cleanMetadataString
 import com.example.utils.rememberDebouncedClick
+import com.example.utils.swipeToChangeTrack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -391,7 +392,9 @@ fun EnhancedPlayerSheet(
                         activeLyricIndex = activeLyricIndex,
                         currentLyricLine = currentLyricLine,
                         onSeekTo = onSeekTo,
-                        onDownloadTrack = onDownloadTrack
+                        onDownloadTrack = onDownloadTrack,
+                        onSwipeNext = debouncedNext,
+                        onSwipePrevious = debouncedPrevious
                     )
                     1 -> SyncedLyricsView(
                         lrcLyrics = lyricsContent,
@@ -634,7 +637,9 @@ private fun NowPlayingTabContent(
     activeLyricIndex: Int,
     currentLyricLine: String?,
     onSeekTo: (Long) -> Unit,
-    onDownloadTrack: ((SongEntity) -> Unit)?
+    onDownloadTrack: ((SongEntity) -> Unit)?,
+    onSwipeNext: () -> Unit = {},
+    onSwipePrevious: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
 
@@ -648,6 +653,7 @@ private fun NowPlayingTabContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .swipeToChangeTrack(onSwipeLeft = onSwipeNext, onSwipeRight = onSwipePrevious)
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

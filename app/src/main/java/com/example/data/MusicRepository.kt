@@ -30,6 +30,7 @@ class MusicRepository(
     val playlists: Flow<List<PlaylistEntity>> = musicDao.getAllPlaylists()
     val onlineSongs: Flow<List<SongEntity>> = musicDao.getOnlineSongs()
     val favoriteSongs: Flow<List<SongEntity>> = musicDao.getFavoriteSongs()
+    val allSongsFlow: Flow<List<SongEntity>> = musicDao.getAllSongsFlow()
 
     suspend fun toggleFavorite(songId: Long) {
         musicDao.toggleFavorite(songId)

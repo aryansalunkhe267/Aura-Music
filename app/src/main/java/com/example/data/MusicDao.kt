@@ -22,6 +22,10 @@ interface MusicDao {
     @Query("SELECT * FROM songs ORDER BY title COLLATE NOCASE ASC")
     suspend fun getAllSongsUnlimited(): List<SongEntity>
 
+    // Live view of every song (including hidden) used to keep the player in sync
+    @Query("SELECT * FROM songs")
+    fun getAllSongsFlow(): Flow<List<SongEntity>>
+
     @Query("SELECT * FROM songs WHERE id = :id LIMIT 1")
     suspend fun getSongById(id: Long): SongEntity?
 

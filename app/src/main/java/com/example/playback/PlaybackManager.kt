@@ -53,6 +53,7 @@ object PlaybackManager {
     fun isPlayerPlaying(): Boolean = exoPlayer?.isPlaying ?: _isPlaying.value
 
     private var progressJob: Job? = null
+    private var flagSyncJob: Job? = null
     private var pendingPlaySong: SongEntity? = null
     private var pendingPlayQueue: List<SongEntity>? = null
 
@@ -100,6 +101,43 @@ object PlaybackManager {
         appContext = context.applicationContext
         repository = repo
         personalizationRepository = personalizationRepo
+        startFlagSync()
+    }
+
+    /**
+     * The player screens render their own copy of the current song. Without this the heart
+     * (favorite) and eye (hide) icons never changed after tapping, because the database was
+     * updated but the copy held by the player was stale.
+     */
+    private fun startFlagSync() {
+        flagSyncJob?.cancel()
+        flagSyncJob = mainScope.launch {
+            repository.allSongsFlow.collect { dbSongs ->
+                val byId = dbSongs.associateBy { it.id }
+
+                fun SongEntity.synced(): SongEntity {
+                    val db = byId[id] ?: return this
+                    return if (db.isFavorite == isFavorite &&
+                        db.isHidden == isHidden &&
+                        db.isHiddenFromLibrary == isHiddenFromLibrary
+                    ) this else copy(
+                        isFavorite = db.isFavorite,
+                        isHidden = db.isHidden,
+                        isHiddenFromLibrary = db.isHiddenFromLibrary
+                    )
+                }
+
+                _currentSong.value?.let { cur ->
+                    val updated = cur.synced()
+                    if (updated !== cur) _currentSong.value = updated
+                }
+                val oldQueue = _queue.value
+                val newQueue = oldQueue.map { it.synced() }
+                if (newQueue.indices.any { newQueue[it] !== oldQueue[it] }) {
+                    _queue.value = newQueue
+                }
+            }
+        }
     }
 
     /**

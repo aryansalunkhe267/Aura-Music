@@ -94,6 +94,28 @@ fun AlphabetFastScroller(
 
     var isTouching by remember { mutableStateOf(false) }
     var selectedLetter by remember { mutableStateOf<Char?>(null) }
+
+    // Letter of the song currently at the top of the list (follows normal scrolling too)
+    val scrollLetter: Char? by remember(songs) {
+        androidx.compose.runtime.derivedStateOf {
+            val title = songs.getOrNull(listState.firstVisibleItemIndex)?.title?.trim()
+            val first = title?.firstOrNull()?.uppercaseChar()
+            when {
+                first == null -> null
+                first in 'A'..'Z' -> first
+                else -> '#'
+            }
+        }
+    }
+    val isListScrolling = listState.isScrollInProgress
+    val activeLetter: Char? = if (isTouching) selectedLetter else scrollLetter
+
+    // Haptic tick each time the list scrolls into a new letter section
+    androidx.compose.runtime.LaunchedEffect(scrollLetter) {
+        if (isListScrolling && !isTouching && scrollLetter != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
     var touchYRatio by remember { mutableFloatStateOf(0f) }
     var columnHeightPx by remember { mutableFloatStateOf(1f) }
 
@@ -156,7 +178,7 @@ fun AlphabetFastScroller(
     ) {
         // Floating large preview bubble showing current letter when dragging
         AnimatedVisibility(
-            visible = isTouching && selectedLetter != null,
+            visible = (isTouching || isListScrolling) && activeLetter != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.CenterStart)
@@ -164,7 +186,13 @@ fun AlphabetFastScroller(
             Box(
                 modifier = Modifier
                     .offset {
-                        val yOffset = ((touchYRatio - 0.5f) * columnHeightPx * 0.85f).toInt()
+                        val ratio = if (isTouching) {
+                            touchYRatio
+                        } else {
+                            (activeLetter?.let { alphabet.indexOf(it) } ?: 0).coerceAtLeast(0).toFloat() /
+                                (alphabet.size - 1).coerceAtLeast(1)
+                        }
+                        val yOffset = ((ratio - 0.5f) * columnHeightPx * 0.85f).toInt()
                         IntOffset(x = -48.dp.roundToPx(), y = yOffset)
                     }
                     .size(48.dp)
@@ -173,7 +201,7 @@ fun AlphabetFastScroller(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = selectedLetter?.toString() ?: "",
+                    text = activeLetter?.toString() ?: "",
                     fontSize = 22.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.Black
@@ -226,7 +254,7 @@ fun AlphabetFastScroller(
         ) {
             alphabet.forEach { char ->
                 val hasSongs = letterIndexMap.containsKey(char)
-                val isSelected = selectedLetter == char && isTouching
+                val isSelected = activeLetter == char
 
                 Text(
                     text = char.toString(),

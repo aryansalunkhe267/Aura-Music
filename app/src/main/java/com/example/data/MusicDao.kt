@@ -124,6 +124,12 @@ interface MusicDao {
     @Query("DELETE FROM playlists WHERE playlistId = :id")
     suspend fun deletePlaylist(id: Long)
 
+    @Query("UPDATE playlists SET name = :name, description = :desc WHERE playlistId = :id")
+    suspend fun renamePlaylist(id: Long, name: String, desc: String)
+
+    @Query("SELECT songId AS songId, COUNT(*) AS plays FROM playback_history WHERE songId IS NOT NULL GROUP BY songId")
+    suspend fun getPlayCounts(): List<SongPlayCount>
+
     // Cross-ref Playlist Songs
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addSongToPlaylist(ref: PlaylistSongCrossRef)
@@ -208,3 +214,5 @@ interface MusicDao {
     @Query("DELETE FROM playlist_song_cross_ref WHERE playlistId = :playlistId")
     suspend fun clearSongsFromPlaylist(playlistId: Long)
 }
+
+data class SongPlayCount(val songId: Long, val plays: Int)

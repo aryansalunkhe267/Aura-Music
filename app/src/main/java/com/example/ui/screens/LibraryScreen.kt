@@ -197,27 +197,22 @@ fun LibraryScreen(
     }
 
     // Categorized song filtering
-    val currentSectionTracks = remember(librarySongs, currentTabTitle, searchQuery) {
+    // Classify every song once (cached) instead of once per tab filter
+    val categoryMap = remember(librarySongs) {
+        librarySongs.associate { it.id to SmartCategorizer.classify(it) }
+    }
+    val currentSectionTracks = remember(librarySongs, currentTabTitle, searchQuery, categoryMap) {
+        fun cat(song: SongEntity) = categoryMap[song.id] ?: SmartCategorizer.Category.ALL
         val baseList = when (currentTabTitle) {
-            "Punjabi" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.PUNJABI
-            }
+            "Punjabi" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.PUNJABI }
             "Hindi" -> librarySongs.filter {
-                val cat = SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "")
-                cat == SmartCategorizer.Category.HINDI || cat == SmartCategorizer.Category.BOLLYWOOD || cat == SmartCategorizer.Category.NINETIES_HINDI
+                val c = cat(it)
+                c == SmartCategorizer.Category.HINDI || c == SmartCategorizer.Category.BOLLYWOOD || c == SmartCategorizer.Category.NINETIES_HINDI
             }
-            "Marathi" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.MARATHI
-            }
-            "Bollywood" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.BOLLYWOOD
-            }
-            "90s Hindi" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.NINETIES_HINDI
-            }
-            "Devotional" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.DEVOTIONAL
-            }
+            "Marathi" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.MARATHI }
+            "Bollywood" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.BOLLYWOOD }
+            "90s Hindi" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.NINETIES_HINDI }
+            "Devotional" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.DEVOTIONAL }
             else -> librarySongs // "Tracks" shows all
         }
 
@@ -1276,7 +1271,12 @@ private fun ArtistsTabView(
     onSongSelected: (SongEntity, List<SongEntity>) -> Unit
 ) {
     val artistGroups = remember(librarySongs) {
-        librarySongs.groupBy { MetadataSanitizer.getCanonicalArtist(it.artist) }
+        // Group by a normalised key so spelling/spacing/case/"- Topic" variants become one artist
+        librarySongs.groupBy { MetadataSanitizer.artistKey(it.artist) }
+            .mapKeys { (_, songs) ->
+                songs.groupingBy { MetadataSanitizer.getCanonicalArtist(it.artist) }
+                    .eachCount().maxByOrNull { it.value }!!.key
+            }
     }
 
     if (artistGroups.isEmpty()) {

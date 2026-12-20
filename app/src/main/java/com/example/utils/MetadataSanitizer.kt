@@ -28,8 +28,17 @@ object MetadataSanitizer {
     private val FILE_EXTENSION_PATTERN = Pattern.compile("""(?i)\.(mp3|m4a|flac|wav|aac|ogg|opus)$""")
 
     private val FEAT_DELIMITERS = Regex(
-        """(?i)\s+(feat\.|ft\.|featuring|with|&|x|,|vs\.)\s+.*"""
+        """(?i)(\s*[,;]\s*|\s+/\s+|\s+(feat\.?|ft\.?|featuring|with|&|x|vs\.?)\s+).*"""
     )
+
+    private val ARTIST_SUFFIX = Regex("""(?i)\s*[-–]\s*topic$|\s+vevo$|\s+official$""")
+
+    /**
+     * Key used to merge spelling/spacing/case variants of one artist
+     * ("Sidhu Moosewala", "Sidhu Moose Wala", "sidhu moose wala - Topic" -> same key).
+     */
+    fun artistKey(rawArtist: String?): String =
+        getCanonicalArtist(rawArtist).lowercase().filter { it.isLetterOrDigit() }
 
     private val ALBUM_VERSION_TAGS = Regex(
         """(?i)\s*(-|–|—)?\s*(\(|\[)?(deluxe|remastered|expanded|special edition|anniversary edition|original soundtrack|ost|soundtrack|single|ep)(\)|\])?"""
@@ -69,7 +78,7 @@ object MetadataSanitizer {
         if (sanitized == "Unknown Artist") return sanitized
 
         // Split off guest artists to find the primary canonical artist entity
-        val primary = sanitized.replace(FEAT_DELIMITERS, "").trim()
+        val primary = sanitized.replace(ARTIST_SUFFIX, "").replace(FEAT_DELIMITERS, "").replace(ARTIST_SUFFIX, "").trim()
         return if (primary.isNotBlank()) toCanonicalCasing(primary) else sanitized
     }
 

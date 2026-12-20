@@ -11,6 +11,10 @@ import kotlinx.coroutines.flow.Flow
 interface MusicDao {
 
     // Permanent deletion query
+    // Built-in demo tracks (bundled raw resources) are never shown to the user
+    @Query("DELETE FROM songs WHERE contentUri LIKE 'android.resource://%'")
+    suspend fun deleteDemoSongs()
+
     @Query("DELETE FROM songs WHERE id = :songId")
     suspend fun deleteSongById(songId: Long)
 

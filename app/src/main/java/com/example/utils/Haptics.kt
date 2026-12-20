@@ -22,36 +22,40 @@ object Haptics {
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
 
-    /** Light tick, used for every step while sliding. */
+    /** Firm tick, used for every step while sliding. Full-strength short pulse. */
     @Suppress("DEPRECATION")
     fun tick(context: Context) {
         val v = vibrator(context) ?: return
         if (!v.hasVibrator()) return
         try {
             when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && v.hasAmplitudeControl() ->
+                    v.vibrate(VibrationEffect.createOneShot(22, 255))
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
-                    v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                    v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
-                    v.vibrate(VibrationEffect.createOneShot(12, 120))
-                else -> v.vibrate(12)
+                    v.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE))
+                else -> v.vibrate(25)
             }
         } catch (e: Exception) {
             // Haptics must never crash the app
         }
     }
 
-    /** Slightly stronger click, used for limits (for example min/max volume). */
+    /** Stronger, longer click: long press, limits (min/max volume), selection. */
     @Suppress("DEPRECATION")
     fun click(context: Context) {
         val v = vibrator(context) ?: return
         if (!v.hasVibrator()) return
         try {
             when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && v.hasAmplitudeControl() ->
+                    v.vibrate(VibrationEffect.createOneShot(45, 255))
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
-                    v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+                    v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
-                    v.vibrate(VibrationEffect.createOneShot(20, 200))
-                else -> v.vibrate(20)
+                    v.vibrate(VibrationEffect.createOneShot(45, VibrationEffect.DEFAULT_AMPLITUDE))
+                else -> v.vibrate(45)
             }
         } catch (e: Exception) {
         }

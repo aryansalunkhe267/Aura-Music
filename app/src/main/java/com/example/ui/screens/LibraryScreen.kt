@@ -282,15 +282,37 @@ fun LibraryScreen(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Select All / Deselect All
-                        IconButton(onClick = {
-                            selectedSongIds = if (selectedSongIds.size == currentSectionTracks.size) {
-                                emptySet()
-                            } else {
-                                currentSectionTracks.map { it.id }.toSet()
-                            }
-                        }) {
-                            Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = OneUITextPrimary)
+                        val allSelected = currentSectionTracks.isNotEmpty() &&
+                            selectedSongIds.size == currentSectionTracks.size
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                                .clickable {
+                                    selectedSongIds = if (allSelected) {
+                                        emptySet()
+                                    } else {
+                                        currentSectionTracks.map { it.id }.toSet()
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.SelectAll,
+                                contentDescription = "Select All",
+                                tint = OneUITextPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (allSelected) "None" else "All",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = OneUITextPrimary
+                            )
                         }
+                        Spacer(modifier = Modifier.width(4.dp))
 
                         // Play Next
                         IconButton(onClick = {
@@ -878,6 +900,7 @@ private fun TrackListWithFastScroll(
     val currentSelectedIds by rememberUpdatedState(selectedSongIds)
     val currentOnToggle by rememberUpdatedState(onToggleSelection)
     val currentOnSetSongsSelected by rememberUpdatedState(onSetSongsSelected)
+    val currentSelectionMode by rememberUpdatedState(isSelectionMode)
 
     if (tracks.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -898,7 +921,9 @@ private fun TrackListWithFastScroll(
                             val hitItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
                                 offset.y.toInt() in item.offset..(item.offset + item.size)
                             }
-                            if (hitItem != null && hitItem.index in currentTracks.indices) {
+                            // Long press now opens the song menu; drag-select only works once
+                            // selection mode has been started (via "Select" in the menu).
+                            if (currentSelectionMode && hitItem != null && hitItem.index in currentTracks.indices) {
                                 val song = currentTracks[hitItem.index]
                                 val isCurrentlySelected = currentSelectedIds.contains(song.id)
                                 val willSelect = !isCurrentlySelected
@@ -908,6 +933,7 @@ private fun TrackListWithFastScroll(
                             }
                         },
                         onDrag = { change, _ ->
+                            if (dragSelectMode == null) return@detectDragGesturesAfterLongPress
                             change.consume()
                             val hitItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
                                 change.position.y.toInt() in item.offset..(item.offset + item.size)

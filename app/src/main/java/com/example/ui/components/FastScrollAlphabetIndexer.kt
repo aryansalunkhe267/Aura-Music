@@ -3,8 +3,8 @@ package com.example.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -193,6 +194,9 @@ fun AlphabetFastScroller(
         return alphabet[idx]
     }
 
+    // Always calls the newest jumpToLetter (it captures the current song list)
+    val latestJump by rememberUpdatedState<(Char, Boolean) -> Unit> { c, force -> jumpToLetter(c, force) }
+
     val slotPx = columnHeightPx / alphabet.size
     val firstIdx = (firstLetter?.let { alphabet.indexOf(it) } ?: 0).coerceAtLeast(0)
     val lastIdx = (lastLetter?.let { alphabet.indexOf(it) } ?: firstIdx).coerceAtLeast(firstIdx)
@@ -222,29 +226,24 @@ fun AlphabetFastScroller(
                     .onGloballyPositioned { coordinates ->
                         columnHeightPx = coordinates.size.height.toFloat().coerceAtLeast(1f)
                     }
-                    .pointerInput(songs, alphabet, letterIndexMap) {
-                        detectTapGestures(
-                            onPress = { offset ->
-                                isTouching = true
-                                jumpToLetter(resolveCharFromY(offset.y), force = true)
-                                tryAwaitRelease()
-                                isTouching = false
-                            }
-                        )
-                    }
-                    .pointerInput(songs, alphabet, letterIndexMap) {
-                        detectDragGestures(
-                            onDragStart = { offset ->
-                                isTouching = true
-                                jumpToLetter(resolveCharFromY(offset.y), force = true)
-                            },
-                            onDragEnd = { isTouching = false },
-                            onDragCancel = { isTouching = false },
-                            onDrag = { change, _ ->
+                    // One handler for tap + drag. Keyed on Unit so it is NOT restarted when the
+                    // song list refreshes (e.g. album art loading in the background), which used
+                    // to cancel the drag and leave the scroller stuck on one letter.
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            isTouching = true
+                            latestJump(resolveCharFromY(down.position.y), true)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
                                 change.consume()
-                                jumpToLetter(resolveCharFromY(change.position.y))
+                                latestJump(resolveCharFromY(change.position.y), false)
                             }
-                        )
+                            isTouching = false
+                        }
                     }
             ) {
                 // Gold capsule marking the letters that are currently on screen

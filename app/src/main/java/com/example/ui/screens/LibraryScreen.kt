@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -38,6 +40,8 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
@@ -78,6 +82,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import com.example.utils.Haptics
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -849,6 +858,22 @@ private fun TrackListWithFastScroll(
     var dragSelectMode by remember { mutableStateOf<Boolean?>(null) }
     var initialDragIndex by remember { mutableIntStateOf(-1) }
 
+    val scrollScope = rememberCoroutineScope()
+    val hapticContext = LocalContext.current
+    // Position of the song that is playing now, and whether it is currently off screen
+    val playingIndex = remember(tracks, currentPlayingSongId) {
+        if (currentPlayingSongId == null) -1 else tracks.indexOfFirst { it.id == currentPlayingSongId }
+    }
+    val playingIsAbove by remember(playingIndex) {
+        derivedStateOf { playingIndex >= 0 && playingIndex < listState.firstVisibleItemIndex }
+    }
+    val playingIsBelow by remember(playingIndex) {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            playingIndex >= 0 && playingIndex > last
+        }
+    }
+
     val currentTracks by rememberUpdatedState(tracks)
     val currentSelectedIds by rememberUpdatedState(selectedSongIds)
     val currentOnToggle by rememberUpdatedState(onToggleSelection)
@@ -934,6 +959,38 @@ private fun TrackListWithFastScroll(
                     onOpenAudioEditor = { onOpenAudioEditor(song) },
                     onAddToPlaylistClick = { onAddToPlaylistClick(song) },
                     onEditMetadata = { onEditMetadata(song) }
+                )
+            }
+        }
+
+        // "Scroll to current song" button, shown only when the playing song is off screen
+        AnimatedVisibility(
+            visible = playingIsAbove || playingIsBelow,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp, end = 28.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF2E2E33).copy(alpha = 0.95f))
+                    .clickable {
+                        Haptics.tick(hapticContext)
+                        scrollScope.launch {
+                            listState.animateScrollToItem((playingIndex - 2).coerceAtLeast(0))
+                        }
+                    }
+                    .testTag("scroll_to_current_song"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (playingIsAbove) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Scroll to current song",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
                 )
             }
         }

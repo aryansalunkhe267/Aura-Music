@@ -51,7 +51,6 @@ import kotlinx.coroutines.launch
 private val PillColor = Color(0xFF26262A).copy(alpha = 0.92f)
 private val LetterColor = Color(0xFFB9B9BF)
 private val RangeHighlight = Color(0xFFC08A3E).copy(alpha = 0.50f)
-private val ThumbColor = Color(0xFFD9D9DE)
 private val BubbleColor = Color(0xFFBA7F34)
 
 private val PillWidth = 24.dp
@@ -67,8 +66,8 @@ private fun letterOfTitle(title: String?): Char? {
  * Samsung Music style fast scroller.
  *
  * - A slim dark pill with # and A-Z sits at the right edge of the list.
- * - While the list moves, a gold capsule marks the letters currently on screen and a small
- *   round thumb marks the position.
+ * - While the list moves, a gold capsule marks the letters currently on screen
+ *   (no separate thumb dot).
  * - While dragging on the pill, a big round bubble with the letter follows the finger.
  * - A haptic tick plays each time the letter changes (dragging or scrolling the list).
  *
@@ -284,21 +283,6 @@ fun AlphabetFastScroller(
                 }
             }
         }
-
-        // Round thumb on the edge of the pill, follows the finger or the list position
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset {
-                    val centerY = if (isTouching) touchYPx else (firstIdx + 0.5f) * slotPx
-                    val radius = 7.dp.toPx()
-                    IntOffset(x = 1.dp.roundToPx(), y = (paddingPx + centerY - radius).toInt())
-                }
-                .size(14.dp)
-                .alpha(indicatorAlpha)
-                .clip(CircleShape)
-                .background(ThumbColor)
-        )
 
         // Big round bubble with the letter, only while dragging on the pill
         if (isTouching && selectedLetter != null) {

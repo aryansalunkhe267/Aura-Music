@@ -37,6 +37,39 @@ object MetadataSanitizer {
      * Key used to merge spelling/spacing/case variants of one artist
      * ("Sidhu Moosewala", "Sidhu Moose Wala", "sidhu moose wala - Topic" -> same key).
      */
+    private val SINGLE_ACTS = listOf(
+        "vishal & shekhar", "vishal-shekhar", "sajid & wajid", "salim & sulaiman", "ajay & atul",
+        "jatin & lalit", "nadeem & shravan", "kalyanji & anandji", "laxmikant & pyarelal",
+        "simon & garfunkel", "sachin & jigar", "shankar & ehsaan & loy", "tanishk & vayu"
+    )
+
+    private val CREDIT_SPLIT = Regex("""(?i)\s*[,;]\s*|\s+/\s+|\s+(?:feat\.?|ft\.?|featuring|with|&|x|vs\.?)\s+""")
+
+    /**
+     * Every artist credited on a song, e.g. "Bilal Saeed, Dr Zeus & Sukhe" ->
+     * [Bilal Saeed, Dr Zeus, Sukhe]. Duos that are one act (Vishal & Shekhar) stay together.
+     */
+    fun splitArtists(rawArtist: String?): List<String> {
+        val sanitized = sanitizeArtist(rawArtist)
+        if (sanitized == "Unknown Artist") return listOf(sanitized)
+        var text = sanitized
+        val protectedMap = HashMap<String, String>()
+        SINGLE_ACTS.forEachIndexed { i, act ->
+            val idx = text.lowercase().indexOf(act)
+            if (idx >= 0) {
+                val token = "\u0001$i\u0001"
+                protectedMap[token] = text.substring(idx, idx + act.length)
+                text = text.substring(0, idx) + token + text.substring(idx + act.length)
+            }
+        }
+        val parts = text.split(CREDIT_SPLIT).map { part ->
+            var p = part
+            protectedMap.forEach { (k, v) -> p = p.replace(k, v) }
+            p.replace(ARTIST_SUFFIX, "").trim()
+        }.filter { it.isNotBlank() }.map { toCanonicalCasing(it) }.distinct()
+        return if (parts.isEmpty()) listOf(sanitized) else parts
+    }
+
     fun artistKey(rawArtist: String?): String =
         getCanonicalArtist(rawArtist).lowercase().filter { it.isLetterOrDigit() }
 

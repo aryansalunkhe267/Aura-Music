@@ -213,7 +213,8 @@ fun LibraryScreen(
             "Bollywood" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.BOLLYWOOD }
             "90s Hindi" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.NINETIES_HINDI }
             "Devotional" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.DEVOTIONAL }
-            else -> librarySongs // "Tracks" shows all
+            // Devotional songs live in their own tab, not in the main list
+            else -> librarySongs.filter { cat(it) != SmartCategorizer.Category.DEVOTIONAL }
         }
 
         if (searchQuery.isBlank()) {
@@ -1271,12 +1272,19 @@ private fun ArtistsTabView(
     onSongSelected: (SongEntity, List<SongEntity>) -> Unit
 ) {
     val artistGroups = remember(librarySongs) {
-        // Group by a normalised key so spelling/spacing/case/"- Topic" variants become one artist
-        librarySongs.groupBy { MetadataSanitizer.artistKey(it.artist) }
-            .mapKeys { (_, songs) ->
-                songs.groupingBy { MetadataSanitizer.getCanonicalArtist(it.artist) }
-                    .eachCount().maxByOrNull { it.value }!!.key
+        // A song appears under EVERY artist credited on it; spelling/case variants merge into one
+        val byKey = HashMap<String, MutableList<SongEntity>>()
+        val names = HashMap<String, MutableMap<String, Int>>()
+        for (song in librarySongs) {
+            for (name in MetadataSanitizer.splitArtists(song.artist)) {
+                val key = name.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { name }
+                byKey.getOrPut(key) { mutableListOf() }.add(song)
+                names.getOrPut(key) { HashMap() }.merge(name, 1, Int::plus)
             }
+        }
+        byKey.entries.associate { (key, songs) ->
+            names[key]!!.maxByOrNull { it.value }!!.key to songs.distinctBy { it.id }
+        }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
     }
 
     if (artistGroups.isEmpty()) {

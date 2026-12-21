@@ -25,7 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -321,7 +322,6 @@ class MainActivity : ComponentActivity() {
                                         tonalElevation = 8.dp,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(64.dp)
                                             .testTag("main_bottom_nav_bar")
                                     ) {
                                         NavigationBarItem(
@@ -331,19 +331,19 @@ class MainActivity : ComponentActivity() {
                                                 showSettingsScreen = false
                                             },
                                             icon = {
-                                                Icon(Icons.Default.Album, contentDescription = "Local Library")
+                                                Icon(Icons.Default.LibraryMusic, contentDescription = "Library")
                                             },
                                             label = {
                                                 Text(
-                                                    text = "Local Library",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    text = "Library",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             },
                                             colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = Color.Black,
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
                                                 selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                                                 unselectedIconColor = OneUITextSecondary,
                                                 unselectedTextColor = OneUITextSecondary
                                             ),
@@ -358,19 +358,19 @@ class MainActivity : ComponentActivity() {
                                                 activePlaylistId = null
                                             },
                                             icon = {
-                                                Icon(Icons.Default.CloudDownload, contentDescription = "Online Explore")
+                                                Icon(Icons.Default.Explore, contentDescription = "Explore")
                                             },
                                             label = {
                                                 Text(
-                                                    text = "Online Explore",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    text = "Explore",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             },
                                             colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = Color.Black,
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
                                                 selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                                                 unselectedIconColor = OneUITextSecondary,
                                                 unselectedTextColor = OneUITextSecondary
                                             ),
@@ -390,14 +390,14 @@ class MainActivity : ComponentActivity() {
                                             label = {
                                                 Text(
                                                     text = "Radio",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium
                                                 )
                                             },
                                             colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = Color.Black,
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
                                                 selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                                                 unselectedIconColor = OneUITextSecondary,
                                                 unselectedTextColor = OneUITextSecondary
                                             ),

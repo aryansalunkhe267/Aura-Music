@@ -146,9 +146,6 @@ class PersonalizationRepository(
                 Log.w(TAG, "Failed fetching Made For You for $topArtist: ${e.message}")
             }
         }
-        if (madeForYouSongs.isEmpty()) {
-            madeForYouSongs.addAll(OnlineMusicCatalog.getTrendingNow())
-        }
 
         // 2. Based on Recent Listens rail: query secondary artist or regional focus
         val recentListensSongs = mutableListOf<SongEntity>()
@@ -161,9 +158,6 @@ class PersonalizationRepository(
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed fetching Based on Recent for $queryForRecent: ${e.message}")
-        }
-        if (recentListensSongs.isEmpty()) {
-            recentListensSongs.addAll(OnlineMusicCatalog.getTopCharts())
         }
 
         // 3. Rediscover Offline Favorites rail: high-score offline songs matching top artists
@@ -209,12 +203,6 @@ class PersonalizationRepository(
         }
 
         // 2. Second priority: Online catalog tracks matching dominant language
-        val onlineMatches = OnlineMusicCatalog.getOnlineTracks().filter { candidate ->
-            !existingIds.contains(candidate.id) &&
-                    (candidate.languageScript.equals(taste.dominantLanguage, ignoreCase = true) ||
-                            SmartCategorizer.isSameCategory(currentSong, candidate))
-        }
-
-        return@withContext onlineMatches.take(10)
+        return@withContext emptyList<SongEntity>()
     }
 }

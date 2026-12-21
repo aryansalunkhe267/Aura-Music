@@ -28,8 +28,50 @@ object MetadataSanitizer {
     private val FILE_EXTENSION_PATTERN = Pattern.compile("""(?i)\.(mp3|m4a|flac|wav|aac|ogg|opus)$""")
 
     private val FEAT_DELIMITERS = Regex(
-        """(?i)\s+(feat\.|ft\.|featuring|with|&|x|,|vs\.)\s+.*"""
+        """(?i)(\s*[,;]\s*|\s+/\s+|\s+(feat\.?|ft\.?|featuring|with|&|x|vs\.?)\s+).*"""
     )
+
+    private val ARTIST_SUFFIX = Regex("""(?i)\s*[-–]\s*topic$|\s+vevo$|\s+official$""")
+
+    /**
+     * Key used to merge spelling/spacing/case variants of one artist
+     * ("Sidhu Moosewala", "Sidhu Moose Wala", "sidhu moose wala - Topic" -> same key).
+     */
+    private val SINGLE_ACTS = listOf(
+        "vishal & shekhar", "vishal-shekhar", "sajid & wajid", "salim & sulaiman", "ajay & atul",
+        "jatin & lalit", "nadeem & shravan", "kalyanji & anandji", "laxmikant & pyarelal",
+        "simon & garfunkel", "sachin & jigar", "shankar & ehsaan & loy", "tanishk & vayu"
+    )
+
+    private val CREDIT_SPLIT = Regex("""(?i)\s*[,;]\s*|\s+/\s+|\s+(?:feat\.?|ft\.?|featuring|with|&|x|vs\.?)\s+""")
+
+    /**
+     * Every artist credited on a song, e.g. "Bilal Saeed, Dr Zeus & Sukhe" ->
+     * [Bilal Saeed, Dr Zeus, Sukhe]. Duos that are one act (Vishal & Shekhar) stay together.
+     */
+    fun splitArtists(rawArtist: String?): List<String> {
+        val sanitized = sanitizeArtist(rawArtist)
+        if (sanitized == "Unknown Artist") return listOf(sanitized)
+        var text = sanitized
+        val protectedMap = HashMap<String, String>()
+        SINGLE_ACTS.forEachIndexed { i, act ->
+            val idx = text.lowercase().indexOf(act)
+            if (idx >= 0) {
+                val token = "\u0001$i\u0001"
+                protectedMap[token] = text.substring(idx, idx + act.length)
+                text = text.substring(0, idx) + token + text.substring(idx + act.length)
+            }
+        }
+        val parts = text.split(CREDIT_SPLIT).map { part ->
+            var p = part
+            protectedMap.forEach { (k, v) -> p = p.replace(k, v) }
+            p.replace(ARTIST_SUFFIX, "").trim()
+        }.filter { it.isNotBlank() }.map { toCanonicalCasing(it) }.distinct()
+        return if (parts.isEmpty()) listOf(sanitized) else parts
+    }
+
+    fun artistKey(rawArtist: String?): String =
+        getCanonicalArtist(rawArtist).lowercase().filter { it.isLetterOrDigit() }
 
     private val ALBUM_VERSION_TAGS = Regex(
         """(?i)\s*(-|–|—)?\s*(\(|\[)?(deluxe|remastered|expanded|special edition|anniversary edition|original soundtrack|ost|soundtrack|single|ep)(\)|\])?"""
@@ -69,7 +111,7 @@ object MetadataSanitizer {
         if (sanitized == "Unknown Artist") return sanitized
 
         // Split off guest artists to find the primary canonical artist entity
-        val primary = sanitized.replace(FEAT_DELIMITERS, "").trim()
+        val primary = sanitized.replace(ARTIST_SUFFIX, "").replace(FEAT_DELIMITERS, "").replace(ARTIST_SUFFIX, "").trim()
         return if (primary.isNotBlank()) toCanonicalCasing(primary) else sanitized
     }
 

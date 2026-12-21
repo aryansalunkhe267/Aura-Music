@@ -1,14 +1,16 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,40 +18,61 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.SongEntity
+import com.example.utils.Haptics
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+// Samsung Music inspired colours
+private val PillColor = Color(0xFF26262A).copy(alpha = 0.92f)
+private val LetterColor = Color(0xFFB9B9BF)
+private val RangeHighlight = Color(0xFFC08A3E).copy(alpha = 0.50f)
+private val BubbleColor = Color(0xFFBA7F34)
+
+private val PillWidth = 24.dp
+private val PillPadding = 6.dp
+private val BubbleSize = 58.dp
+
+private fun letterOfTitle(title: String?): Char? {
+    val first = title?.trim()?.firstOrNull()?.uppercaseChar() ?: return null
+    return if (first in 'A'..'Z') first else '#'
+}
+
 /**
- * Interactive right-side Alphabetical Fast-Scroll Slider for Pulse Music.
+ * Samsung Music style fast scroller.
  *
- * Requirements:
- * - Uses the EXACT same LazyListState instance as the parent LazyColumn.
- * - Computes a letter-to-index map Map<Char, Int> wrapped in remember(songs) to capture
- *   the exact first item position of each character (A-Z, #).
- * - Inside pointer input handlers (detectDragGestures and detectTapGestures), looks up the targeted
- *   letter in the map and invokes coroutineScope.launch { listState.scrollToItem(targetIndex) }.
+ * - A slim dark pill with # and A-Z sits at the right edge of the list.
+ * - While the list moves, a gold capsule marks the letters currently on screen
+ *   (no separate thumb dot).
+ * - While dragging on the pill, a big round bubble with the letter follows the finger.
+ * - A haptic tick plays each time the letter changes (dragging or scrolling the list).
+ *
+ * Uses the same LazyListState as the parent LazyColumn (list item index == song index).
  */
 @Composable
 fun FastScrollAlphabetIndexer(
@@ -70,61 +93,67 @@ fun AlphabetFastScroller(
     listState: LazyListState,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
 
-    // Fixed alphabet set: special numbers/symbols # followed by A-Z
-    val alphabet: List<Char> = remember {
-        listOf('#') + ('A'..'Z').toList()
-    }
+    val alphabet: List<Char> = remember { listOf('#') + ('A'..'Z').toList() }
 
-    // Precompute an exact index map using remember(songs) to find the first song index for each character (A-Z, #)
+    // First list index of every letter
     val letterIndexMap: Map<Char, Int> = remember(songs) {
         val map = mutableMapOf<Char, Int>()
         songs.forEachIndexed { index, song ->
-            val trimmedTitle = song.title.trim()
-            val firstChar = trimmedTitle.firstOrNull()?.uppercaseChar() ?: '#'
-            val key = if (firstChar in 'A'..'Z') firstChar else '#'
-            if (!map.containsKey(key)) {
-                map[key] = index
-            }
+            val key = letterOfTitle(song.title) ?: '#'
+            if (!map.containsKey(key)) map[key] = index
         }
         map
     }
 
     var isTouching by remember { mutableStateOf(false) }
     var selectedLetter by remember { mutableStateOf<Char?>(null) }
+    var touchYPx by remember { mutableFloatStateOf(0f) }
+    var columnHeightPx by remember { mutableFloatStateOf(1f) }
 
-    // Letter of the song currently at the top of the list (follows normal scrolling too)
-    val scrollLetter: Char? by remember(songs) {
-        androidx.compose.runtime.derivedStateOf {
-            val title = songs.getOrNull(listState.firstVisibleItemIndex)?.title?.trim()
-            val first = title?.firstOrNull()?.uppercaseChar()
-            when {
-                first == null -> null
-                first in 'A'..'Z' -> first
-                else -> '#'
-            }
+    // Letters of the first and last song currently visible on screen
+    val firstLetter: Char? by remember(songs) {
+        derivedStateOf { letterOfTitle(songs.getOrNull(listState.firstVisibleItemIndex)?.title) }
+    }
+    val lastLetter: Char? by remember(songs) {
+        derivedStateOf {
+            val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+            letterOfTitle(lastIndex?.let { songs.getOrNull(it) }?.title)
         }
     }
     val isListScrolling = listState.isScrollInProgress
-    val activeLetter: Char? = if (isTouching) selectedLetter else scrollLetter
 
-    // Haptic tick each time the list scrolls into a new letter section
-    androidx.compose.runtime.LaunchedEffect(scrollLetter) {
-        if (isListScrolling && !isTouching && scrollLetter != null) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    // Indicator (capsule + thumb) shows while moving and fades shortly after stopping
+    var showIndicator by remember { mutableStateOf(false) }
+    LaunchedEffect(isListScrolling, isTouching) {
+        if (isListScrolling || isTouching) {
+            showIndicator = true
+        } else {
+            delay(1200)
+            showIndicator = false
         }
     }
-    var touchYRatio by remember { mutableFloatStateOf(0f) }
-    var columnHeightPx by remember { mutableFloatStateOf(1f) }
+    val indicatorAlpha by animateFloatAsState(
+        targetValue = if (showIndicator) 1f else 0f,
+        animationSpec = tween(220),
+        label = "scroller_indicator_alpha"
+    )
+
+    // Haptic tick when the list scrolls into a new letter by itself (finger on the list)
+    LaunchedEffect(firstLetter) {
+        if (isListScrolling && !isTouching && firstLetter != null) {
+            Haptics.tick(context)
+        }
+    }
 
     fun jumpToLetter(char: Char, force: Boolean = false) {
         if (force || selectedLetter != char) {
+            if (selectedLetter != char) Haptics.tick(context)
             selectedLetter = char
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
 
-            // Resolve target index from precomputed map or nearest subsequent character
             var targetIndex = letterIndexMap[char]
             if (targetIndex == null) {
                 if (char == '#') {
@@ -133,17 +162,17 @@ fun AlphabetFastScroller(
                     val charIndex = alphabet.indexOf(char)
                     if (charIndex >= 0) {
                         for (i in charIndex + 1 until alphabet.size) {
-                            val nextChar = alphabet[i]
-                            if (letterIndexMap.containsKey(nextChar)) {
-                                targetIndex = letterIndexMap[nextChar]
+                            val next = letterIndexMap[alphabet[i]]
+                            if (next != null) {
+                                targetIndex = next
                                 break
                             }
                         }
                         if (targetIndex == null) {
                             for (i in charIndex - 1 downTo 0) {
-                                val prevChar = alphabet[i]
-                                if (letterIndexMap.containsKey(prevChar)) {
-                                    targetIndex = letterIndexMap[prevChar]
+                                val prev = letterIndexMap[alphabet[i]]
+                                if (prev != null) {
+                                    targetIndex = prev
                                     break
                                 }
                             }
@@ -153,119 +182,127 @@ fun AlphabetFastScroller(
             }
 
             if (targetIndex != null && targetIndex in songs.indices) {
-                coroutineScope.launch {
-                    // Call scrollToItem for instant jumping without animation conflicts
-                    listState.scrollToItem(targetIndex)
-                }
+                coroutineScope.launch { listState.scrollToItem(targetIndex) }
             }
         }
     }
 
     fun resolveCharFromY(y: Float): Char {
-        val ratio = (y / columnHeightPx).coerceIn(0f, 1f)
-        touchYRatio = ratio
-        val idx = (ratio * alphabet.size).toInt().coerceIn(0, alphabet.size - 1)
+        val clamped = y.coerceIn(0f, columnHeightPx)
+        touchYPx = clamped
+        val idx = ((clamped / columnHeightPx) * alphabet.size).toInt().coerceIn(0, alphabet.size - 1)
         return alphabet[idx]
     }
+
+    // Always calls the newest jumpToLetter (it captures the current song list)
+    val latestJump by rememberUpdatedState<(Char, Boolean) -> Unit> { c, force -> jumpToLetter(c, force) }
+
+    val slotPx = columnHeightPx / alphabet.size
+    val firstIdx = (firstLetter?.let { alphabet.indexOf(it) } ?: 0).coerceAtLeast(0)
+    val lastIdx = (lastLetter?.let { alphabet.indexOf(it) } ?: firstIdx).coerceAtLeast(firstIdx)
+    val paddingPx = with(density) { PillPadding.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .width(42.dp)
+            .width(PillWidth + 8.dp)
             .padding(vertical = 8.dp)
-            .testTag("alphabet_fast_scroller"),
-        contentAlignment = Alignment.CenterEnd
+            .testTag("alphabet_fast_scroller")
     ) {
-        // Floating large preview bubble showing current letter when dragging
-        AnimatedVisibility(
-            visible = (isTouching || isListScrolling) && activeLetter != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.CenterStart)
+        // The slim dark pill with the letters and the gestures
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 4.dp)
+                .width(PillWidth)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(12.dp))
+                .background(PillColor)
         ) {
             Box(
                 modifier = Modifier
-                    .offset {
-                        val ratio = if (isTouching) {
-                            touchYRatio
-                        } else {
-                            (activeLetter?.let { alphabet.indexOf(it) } ?: 0).coerceAtLeast(0).toFloat() /
-                                (alphabet.size - 1).coerceAtLeast(1)
-                        }
-                        val yOffset = ((ratio - 0.5f) * columnHeightPx * 0.85f).toInt()
-                        IntOffset(x = -48.dp.roundToPx(), y = yOffset)
+                    .fillMaxSize()
+                    .padding(vertical = PillPadding)
+                    .onGloballyPositioned { coordinates ->
+                        columnHeightPx = coordinates.size.height.toFloat().coerceAtLeast(1f)
                     }
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
+                    // One handler for tap + drag. Keyed on Unit so it is NOT restarted when the
+                    // song list refreshes (e.g. album art loading in the background), which used
+                    // to cancel the drag and leave the scroller stuck on one letter.
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            isTouching = true
+                            latestJump(resolveCharFromY(down.position.y), true)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                change.consume()
+                                latestJump(resolveCharFromY(change.position.y), false)
+                            }
+                            isTouching = false
+                        }
+                    }
             ) {
-                Text(
-                    text = activeLetter?.toString() ?: "",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.Black
+                // Gold capsule marking the letters that are currently on screen
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(0, (firstIdx * slotPx).toInt()) }
+                        .fillMaxWidth()
+                        .height(with(density) { ((lastIdx - firstIdx + 1) * slotPx).toDp() })
+                        .alpha(indicatorAlpha)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(RangeHighlight)
                 )
+
+                Column(modifier = Modifier.fillMaxSize()) {
+                    alphabet.forEach { char ->
+                        val hasSongs = letterIndexMap.containsKey(char)
+                        val inRange = char in alphabet.subList(firstIdx, lastIdx + 1)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = char.toString(),
+                                fontSize = 10.sp,
+                                fontWeight = if (inRange && indicatorAlpha > 0.5f) FontWeight.Bold else FontWeight.Medium,
+                                color = when {
+                                    inRange && indicatorAlpha > 0.5f -> Color.White
+                                    hasSongs -> LetterColor
+                                    else -> LetterColor.copy(alpha = 0.40f)
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // Pinned scroller bar with combined gesture detection
-        Column(
-            modifier = Modifier
-                .width(26.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.Black.copy(alpha = 0.50f))
-                .padding(vertical = 4.dp)
-                .onGloballyPositioned { coordinates ->
-                    columnHeightPx = coordinates.size.height.toFloat().coerceAtLeast(1f)
-                }
-                .pointerInput(songs, alphabet, letterIndexMap) {
-                    detectTapGestures(
-                        onPress = { offset ->
-                            isTouching = true
-                            val char = resolveCharFromY(offset.y)
-                            jumpToLetter(char, force = true)
-                            tryAwaitRelease()
-                            isTouching = false
-                        },
-                        onTap = { offset ->
-                            val char = resolveCharFromY(offset.y)
-                            jumpToLetter(char, force = true)
-                        }
-                    )
-                }
-                .pointerInput(songs, alphabet, letterIndexMap) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            isTouching = true
-                            val char = resolveCharFromY(offset.y)
-                            jumpToLetter(char, force = true)
-                        },
-                        onDragEnd = { isTouching = false },
-                        onDragCancel = { isTouching = false },
-                        onDrag = { change, _ ->
-                            change.consume()
-                            val char = resolveCharFromY(change.position.y)
-                            jumpToLetter(char)
-                        }
-                    )
-                },
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            alphabet.forEach { char ->
-                val hasSongs = letterIndexMap.containsKey(char)
-                val isSelected = activeLetter == char
-
+        // Big round bubble with the letter, only while dragging on the pill
+        if (isTouching && selectedLetter != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset {
+                        val x = -(BubbleSize + 34.dp).roundToPx()
+                        val y = (paddingPx + touchYPx - BubbleSize.toPx() / 2f).toInt()
+                        IntOffset(x, y)
+                    }
+                    .size(BubbleSize)
+                    .clip(CircleShape)
+                    .background(BubbleColor),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    text = char.toString(),
-                    fontSize = 9.sp,
-                    fontWeight = if (isSelected) FontWeight.ExtraBold else if (hasSongs) FontWeight.Bold else FontWeight.Normal,
-                    color = when {
-                        isSelected -> MaterialTheme.colorScheme.primary
-                        hasSongs -> Color.White
-                        else -> Color.White.copy(alpha = 0.35f)
-                    },
-                    modifier = Modifier.padding(vertical = 0.5.dp)
+                    text = selectedLetter.toString(),
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
                 )
             }
         }

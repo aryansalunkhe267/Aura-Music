@@ -9,6 +9,7 @@ import android.util.Log
 import com.example.engine.AudioMoodClassifier
 import com.example.engine.ScriptLanguageDetector
 import com.example.engine.SmartCategorizer
+import com.example.engine.SongClassifier
 import com.example.playback.PlaybackManager
 import com.example.utils.MetadataSanitizer
 import kotlinx.coroutines.Dispatchers
@@ -212,7 +213,7 @@ class MusicRepository(
                     }
 
                     // Script linguistic detection (Devanagari, Gurmukhi, English)
-                    val scriptType = ScriptLanguageDetector.detectScript(cleanTitle, cleanArtist, cleanAlbum)
+                    val scriptType = ScriptLanguageDetector.detectScript(cleanTitle, cleanArtist, cleanAlbum, "", dataPath)
 
                     scannedSongs.add(
                         SongEntity(
@@ -243,12 +244,9 @@ class MusicRepository(
             Log.e(TAG, "Error querying MediaStore: ${e.message}", e)
         }
 
-        // If local device has 0 media files (e.g. fresh emulator), seed authentic demo offline tracks
-        // so the user can immediately experience Samsung One UI playback, Synced Lyrics, and Mood Queues
-        if (scannedSongs.isEmpty()) {
-            val sampleTracks = seedDemonstrationSongs()
-            scannedSongs.addAll(sampleTracks)
-        }
+        // Only real songs from phone storage are shown. Remove demo tracks that older
+        // versions of the app inserted into the database.
+        musicDao.deleteDemoSongs()
 
         // Fetch existing songs to preserve custom user lyrics and soft-hide states
         val existingSongs = musicDao.getAllSongsUnlimited().associateBy { it.id }
@@ -506,224 +504,102 @@ class MusicRepository(
         )
     }
 
-    private fun seedDemonstrationSongs(): List<SongEntity> {
-        return listOf(
-            SongEntity(
-                id = 1001L,
-                title = "295",
-                artist = "Sidhu Moose Wala",
-                album = "Moosetape",
-                durationMs = 60_000L,
-                contentUri = "android.resource://${context.packageName}/raw/demo_track_1",
-                albumArtUri = null,
-                languageScript = "PUNJABI",
-                moodProfile = "ENERGETIC",
-                moodScore = 0.92f,
-                lrcLyrics = """
-                    [00:00.00]♪ Bass & Dhol Intro ♪
-                    [00:06.50]Nit controversy create milugi
-                    [00:14.20]Dharma de naam te debate milugi
-                    [00:22.00]Sach bolenga taan milu 295
-                    [00:30.80]Je karenga tarakki putt hate milugi
-                    [00:38.00]Nit controversy create milugi
-                    [00:46.50]Sach bolenga taan milu 295
-                """.trimIndent()
-            ),
-            SongEntity(
-                id = 1002L,
-                title = "Kesariya",
-                artist = "Arijit Singh",
-                album = "Brahmastra Classics",
-                durationMs = 60_000L,
-                contentUri = "android.resource://${context.packageName}/raw/demo_track_2",
-                albumArtUri = null,
-                languageScript = "HINDI_MARATHI",
-                moodProfile = "CHILL",
-                moodScore = 0.48f,
-                lrcLyrics = """
-                    [00:00.00]♪ Acoustic Guitar Arpeggio ♪
-                    [00:07.00]Mujhko itna bataaye koyi, kaise tujhpe fida na ho koyi
-                    [00:15.50]Rab ne banaya tujhe karke fursat se taiyyar
-                    [00:24.00]Kesariya tera ishq hai piya
-                    [00:32.40]Rang jaaun jo main haath lagaun
-                    [00:40.00]Din beete saare teri fikr mein, rain saari tere zikr mein
-                    [00:48.00]♪ Flute & Strings Interlude ♪
-                """.trimIndent()
-            ),
-            SongEntity(
-                id = 1003L,
-                title = "Deva Shree Ganesha",
-                artist = "Ajay-Atul",
-                album = "Agneepath",
-                durationMs = 60_000L,
-                contentUri = "android.resource://${context.packageName}/raw/demo_track_3",
-                albumArtUri = null,
-                languageScript = "HINDI_MARATHI",
-                moodProfile = "ENERGETIC",
-                moodScore = 0.95f,
-                lrcLyrics = """
-                    [00:00.00]♪ Shankh Naad & Powerful Dhol-Tasha ♪
-                    [00:10.00]Deva shree Ganesha, deva shree Ganesha!
-                    [00:20.50]Jwala si jalti hai aankhon mein jiske bhi
-                    [00:31.00]Ganpati Bappa Morya! Mangal Murti Morya!
-                    [00:42.00]Tod deta hai har bandhan re deva
-                    [00:54.00]♪ Climax Percussion Roll ♪
-                """.trimIndent()
-            ),
-            SongEntity(
-                id = 1004L,
-                title = "Excuses",
-                artist = "AP Dhillon, Gurinder Gill",
-                album = "Hidden Gems",
-                durationMs = 60_000L,
-                contentUri = "android.resource://${context.packageName}/raw/demo_track_4",
-                albumArtUri = null,
-                languageScript = "PUNJABI",
-                moodProfile = "UPBEAT",
-                moodScore = 0.72f,
-                lrcLyrics = """
-                    [00:00.00]♪ Synth Wave Groove ♪
-                    [00:08.00]Kehndi hundi si chan tak raah bana de
-                    [00:15.50]Taare ne pasand mainu hethaan saare laa de
-                    [00:23.00]Ohna taareyan de vich jad mainu vekhegi
-                    [00:31.20]Yaad meri aavegi taan dil tera vi lagna nahi
-                    [00:39.00]♪ Smooth Bass Drop ♪
-                """.trimIndent()
-            ),
-            SongEntity(
-                id = 1005L,
-                title = "Tujhe Dekha Toh",
-                artist = "Kumar Sanu, Lata Mangeshkar",
-                album = "Dilwale Dulhania Le Jayenge 90s",
-                durationMs = 60_000L,
-                contentUri = "android.resource://${context.packageName}/raw/demo_track_5",
-                albumArtUri = null,
-                languageScript = "HINDI",
-                genre = "90s Hindi",
-                moodProfile = "CHILL",
-                moodScore = 0.55f,
-                lrcLyrics = """
-                    [00:00.00]♪ Mandolin & Accordion Intro ♪
-                    [00:08.00]Tujhe dekha toh yeh jaana sanam
-                    [00:16.00]Pyaar hota hai deewana sanam
-                    [00:24.00]Ab yahan se kahan jaaye hum
-                    [00:32.00]Teri baahon mein mar jaaye hum
-                    [00:40.00]Tujhe dekha toh yeh jaana sanam
-                    [00:48.00]♪ Violins & Flute Interlude ♪
-                """.trimIndent()
-            ),
-            SongEntity(
-                id = 1006L,
-                title = "Shree Hanuman Chalisa",
-                artist = "Hariharan",
-                album = "Shree Hanuman Bhakti",
-                durationMs = 60_000L,
-                contentUri = "android.resource://${context.packageName}/raw/demo_track_2",
-                albumArtUri = null,
-                languageScript = "HINDI",
-                genre = "Devotional",
-                moodProfile = "CALM",
-                moodScore = 0.35f,
-                lrcLyrics = """
-                    [00:00.00]♪ Shankh Naad & Temple Bells ♪
-                    [00:07.00]Shree Guru Charan Saroj Raj Nij Manu Mukuru Sudhari
-                    [00:16.00]Barnau Raghuvar Bimal Jasu Jo Dayaku Phala Chari
-                    [00:25.00]Jai Hanuman Gyan Gun Sagar, Jai Kapis Tihun Lok Ujagar
-                    [00:35.00]Ram Doot Atulit Bal Dhama, Anjani Putra Pavan Sut Nama
-                    [00:46.00]Mahabir Bikram Bajrangi, Kumati Nivar Sumati Ke Sangi
-                    [00:55.00]♪ Om Shanti Peace Fade ♪
-                """.trimIndent()
-            ),
-            SongEntity(
-                id = 1007L,
-                title = "Kabira",
-                artist = "Pritam, Arijit Singh, Harshdeep Kaur",
-                album = "Yeh Jawaani Hai Deewani Soundtrack",
-                durationMs = 60_000L,
-                contentUri = "android.resource://${context.packageName}/raw/demo_track_1",
-                albumArtUri = null,
-                languageScript = "HINDI",
-                genre = "Bollywood",
-                moodProfile = "CHILL",
-                moodScore = 0.50f,
-                lrcLyrics = """
-                    [00:00.00]♪ Acoustic Guitar Strumming ♪
-                    [00:08.00]Kaisi teri khudgarzi, na dhoop chune na chhaanv
-                    [00:16.50]Kaisi teri khudgarzi, kisi thor tike na paanv
-                    [00:25.00]Ban liya apna paigambar, tarash liya tu ne aasmaan
-                    [00:34.00]Re Kabira maan jaa, re Fakeera maan jaa
-                    [00:43.00]Aaja tujhko pukare teri parchhaaiyan
-                    [00:52.00]♪ Sufi Chorus Harmony ♪
-                """.trimIndent()
-            ),
-            SongEntity(
-                id = 1008L,
-                title = "Zingaat",
-                artist = "Ajay-Atul",
-                album = "Sairat Marathi Soundtrack",
-                durationMs = 60_000L,
-                contentUri = "android.resource://${context.packageName}/raw/demo_track_4",
-                albumArtUri = null,
-                languageScript = "MARATHI",
-                genre = "Marathi",
-                moodProfile = "ENERGETIC",
-                moodScore = 0.98f,
-                lrcLyrics = """
-                    [00:00.00]♪ High-Octane Halgi & Sambal Beat ♪
-                    [00:08.00]Usavala ga bhet ghadali, kshanat aali kshanat geli
-                    [00:17.00]Manat aali manat geli, jhaali zing zing zingat!
-                    [00:25.50]Zing zing zingat, zing zing zingat!
-                    [00:34.00]Aata aadhi madhi yeto tula, baghun thodasa gaadhu tula
-                    [00:44.00]Jhaali zing zing zingat!
-                    [00:53.00]♪ Explosive Brass Roll ♪
-                """.trimIndent()
-            )
-        )
-    }
 
-    private suspend fun ensureAutoGeneratedPlaylists(songs: List<SongEntity>) {
+    private suspend fun ensureAutoGeneratedPlaylists(allSongs: List<SongEntity>) {
+        val songs = allSongs.filter { !it.isHidden && !it.isHiddenFromLibrary }
+
         val favSongs = songs.filter { it.isFavorite }
-        createOrPopulatePlaylist("❤️ Favorites", "Your pinned favorite tracks", "FAVORITES", favSongs)
+        createOrPopulatePlaylist("❤️ Favorites", "Your pinned favorite tracks", "FAVORITES", favSongs, keepIfEmpty = true)
 
-        val punjabiSongs = songs.filter {
-            it.languageScript.equals("PUNJABI", ignoreCase = true) ||
-            it.genre?.contains("Punjabi", ignoreCase = true) == true ||
-            SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.PUNJABI
+        // One classifier decides language + devotional for every song
+        val info = songs.associateWith { SongClassifier.classify(it) }
+        val devotional = songs.filter { info[it]!!.isDevotional }
+        val punjabi = songs.filter { !info[it]!!.isDevotional && info[it]!!.language == SongClassifier.Language.PUNJABI }
+        val hindi = songs.filter { !info[it]!!.isDevotional && info[it]!!.language == SongClassifier.Language.HINDI }
+        val marathi = songs.filter { !info[it]!!.isDevotional && info[it]!!.language == SongClassifier.Language.MARATHI }
+
+        val plays = try {
+            musicDao.getPlayCounts().associate { it.songId to it.plays }
+        } catch (_: Exception) { emptyMap() }
+
+        fun top(list: List<SongEntity>) = list
+            .sortedWith(
+                compareByDescending<SongEntity> { plays[it.id] ?: 0 }
+                    .thenByDescending { it.isFavorite }
+                    .thenByDescending { it.dateAdded }
+            )
+            .take(50)
+
+        fun genreHas(song: SongEntity, vararg words: String): Boolean {
+            val g = song.genre?.lowercase() ?: return false
+            return words.any { g.contains(it) }
         }
-        val hindiSongs = songs.filter {
-            it.languageScript.contains("HINDI", ignoreCase = true) ||
-            it.languageScript.contains("MARATHI", ignoreCase = true) ||
-            it.genre?.contains("Bollywood", ignoreCase = true) == true ||
-            it.genre?.contains("Hindi", ignoreCase = true) == true ||
-            SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.HINDI ||
-            SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.BOLLYWOOD
-        }
-        val energeticSongs = songs.filter {
+        fun textHas(song: SongEntity, regex: Regex) =
+            regex.containsMatchIn("${song.title} ${song.artist} ${song.album}".lowercase())
+
+        val nonDevotional = songs.filter { !info[it]!!.isDevotional }
+
+        val rock = nonDevotional.filter { genreHas(it, "rock", "metal", "grunge", "punk", "alternative") }
+        val rapRegex = Regex("(?<![a-z])(badshah|raftaar|emiway|divine|kr\\$?na|honey singh|bohemia|mc stan|seedhe maut|naezy|ikka|fotty seven)(?![a-z])")
+        val hiphop = nonDevotional.filter { genreHas(it, "hip hop", "hip-hop", "hiphop", "rap") || textHas(it, rapRegex) }
+        val sufiRegex = Regex("(?<![a-z])(nusrat|jagjit singh|ghulam ali|mehdi hassan|rahat fateh|abida parveen|pankaj udhas|wadali)(?![a-z])")
+        val sufi = nonDevotional.filter { genreHas(it, "sufi", "ghazal", "qawwali") || textHas(it, sufiRegex) }
+        val partyRegex = Regex("(?<![a-z])(remix|dj|club|party|dance|dhol mix|mashup)(?![a-z])")
+        val party = nonDevotional.filter { genreHas(it, "dance", "party", "edm", "electronic") || textHas(it, partyRegex) }
+        val ninetiesRegex = Regex("(?<![a-z])(kumar sanu|alka yagnik|udit narayan|nadeem shravan|jatin lalit|anu malik|sadhana sargam|abhijeet|bappi lahiri|kavita krishnamurthy)(?![a-z])")
+        val nineties = hindi.filter { textHas(it, ninetiesRegex) || genreHas(it, "90s") }
+
+        val energetic = nonDevotional.filter {
             it.moodProfile.equals("ENERGETIC", ignoreCase = true) || it.moodScore >= 0.70f
         }
-        val chillSongs = songs.filter {
-            it.moodProfile.equals("CHILL", ignoreCase = true) || it.moodProfile.equals("CALM", ignoreCase = true) || it.moodScore <= 0.45f
+        val chill = nonDevotional.filter {
+            it.moodProfile.equals("CALM", ignoreCase = true) ||
+                (it.moodProfile.equals("CHILL", ignoreCase = true) && it.moodScore != 0.5f) ||
+                it.moodScore < 0.45f
         }
+        val mostPlayed = songs.filter { (plays[it.id] ?: 0) >= 2 }
+            .sortedByDescending { plays[it.id] ?: 0 }.take(50)
+        val recent = songs.sortedByDescending { it.dateAdded }.take(50)
 
-        createOrPopulatePlaylist("Punjabi Hits", "Top Punjabi hits", "PUNJABI", punjabiSongs)
-        createOrPopulatePlaylist("Hindi & Bollywood", "Classics & Soundtracks", "HINDI_MARATHI", hindiSongs)
-        createOrPopulatePlaylist("⚡ Gym & High Energy", "Fast-paced punchy workout tracks", "MOOD_ENERGETIC", energeticSongs)
-        createOrPopulatePlaylist("☕ Chill & Acoustic", "Peaceful vibes and soothing melodies", "MOOD_CHILL", chillSongs)
+        createOrPopulatePlaylist("Punjabi", "All your Punjabi songs", "PUNJABI", punjabi)
+        createOrPopulatePlaylist("Hindi & Bollywood", "All your Hindi songs", "HINDI", hindi)
+        createOrPopulatePlaylist("Marathi", "All your Marathi songs", "MARATHI", marathi)
+        createOrPopulatePlaylist("🙏 Devotional & Bhakti", "Bhajans, aartis, gurbani and more", "DEVOTIONAL", devotional)
+        createOrPopulatePlaylist("🔥 Your Punjabi Top 50", "Your most played Punjabi songs", "PUNJABI_TOP", top(punjabi))
+        createOrPopulatePlaylist("🔥 Your Hindi Top 50", "Your most played Hindi songs", "HINDI_TOP", top(hindi))
+        createOrPopulatePlaylist("📈 Most Played", "Songs you keep coming back to", "MOST_PLAYED", mostPlayed)
+        createOrPopulatePlaylist("🆕 Recently Added", "Newest songs on your phone", "RECENTLY_ADDED", recent)
+        createOrPopulatePlaylist("🎸 Rock", "Rock & metal", "ROCK", rock)
+        createOrPopulatePlaylist("🎤 Hip-Hop & Rap", "Rap and hip-hop", "HIPHOP", hiphop)
+        createOrPopulatePlaylist("🌙 Sufi & Ghazal", "Sufi, ghazal and qawwali", "SUFI_GHAZAL", sufi)
+        createOrPopulatePlaylist("🎉 Party", "Remixes and dance tracks", "PARTY", party)
+        createOrPopulatePlaylist("📼 90s Hindi", "Golden-era Hindi hits", "NINETIES", nineties)
+        createOrPopulatePlaylist("⚡ Gym & High Energy", "Fast-paced punchy workout tracks", "MOOD_ENERGETIC", energetic)
+        createOrPopulatePlaylist("☕ Chill & Acoustic", "Peaceful vibes and soothing melodies", "MOOD_CHILL", chill)
+
+        // Old combined playlist is replaced by separate Hindi / Marathi ones
+        musicDao.getPlaylistByType("HINDI_MARATHI")?.let { musicDao.deletePlaylist(it.playlistId) }
     }
 
     private suspend fun createOrPopulatePlaylist(
         name: String,
         desc: String,
         type: String,
-        songs: List<SongEntity>
+        songs: List<SongEntity>,
+        keepIfEmpty: Boolean = false
     ) {
         var playlist = musicDao.getPlaylistByType(type)
+        if (!keepIfEmpty && songs.size < 3) {
+            playlist?.let { musicDao.deletePlaylist(it.playlistId) }
+            return
+        }
         val playlistId = if (playlist == null) {
             musicDao.insertPlaylist(
                 PlaylistEntity(name = name, description = desc, isAutoGenerated = true, playlistType = type)
             )
         } else {
             musicDao.clearSongsFromPlaylist(playlist.playlistId)
+            musicDao.renamePlaylist(playlist.playlistId, name, desc)
             playlist.playlistId
         }
 

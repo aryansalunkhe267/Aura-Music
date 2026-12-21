@@ -11,6 +11,10 @@ import kotlinx.coroutines.flow.Flow
 interface MusicDao {
 
     // Permanent deletion query
+    // Built-in demo tracks (bundled raw resources) are never shown to the user
+    @Query("DELETE FROM songs WHERE contentUri LIKE 'android.resource://%'")
+    suspend fun deleteDemoSongs()
+
     @Query("DELETE FROM songs WHERE id = :songId")
     suspend fun deleteSongById(songId: Long)
 
@@ -120,6 +124,12 @@ interface MusicDao {
     @Query("DELETE FROM playlists WHERE playlistId = :id")
     suspend fun deletePlaylist(id: Long)
 
+    @Query("UPDATE playlists SET name = :name, description = :desc WHERE playlistId = :id")
+    suspend fun renamePlaylist(id: Long, name: String, desc: String)
+
+    @Query("SELECT songId AS songId, COUNT(*) AS plays FROM playback_history WHERE songId IS NOT NULL GROUP BY songId")
+    suspend fun getPlayCounts(): List<SongPlayCount>
+
     // Cross-ref Playlist Songs
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addSongToPlaylist(ref: PlaylistSongCrossRef)
@@ -204,3 +214,5 @@ interface MusicDao {
     @Query("DELETE FROM playlist_song_cross_ref WHERE playlistId = :playlistId")
     suspend fun clearSongsFromPlaylist(playlistId: Long)
 }
+
+data class SongPlayCount(val songId: Long, val plays: Int)

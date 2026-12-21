@@ -58,6 +58,8 @@ import com.example.ui.theme.OneUITextSecondary
 import com.example.utils.CachedSongArtwork
 import com.example.utils.cleanMetadataString
 import com.example.utils.rememberDebouncedClick
+import com.example.utils.Haptics
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * Standardized Track List Item with combinedClickable for multi-select long-press,
@@ -83,6 +85,7 @@ fun TrackListItem(
     onEditMetadata: (() -> Unit)? = null
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val rowContext = LocalContext.current
     val debouncedFavorite = onToggleFavorite?.let { rememberDebouncedClick(300L, it) }
 
     val rowBackground = when {
@@ -107,7 +110,16 @@ fun TrackListItem(
             )
             .combinedClickable(
                 onClick = onClick,
-                onLongClick = onLongClick
+                onLongClick = {
+                    Haptics.click(rowContext)
+                    if (isSelectionMode) {
+                        // Already selecting: long press just toggles this song
+                        onLongClick?.invoke()
+                    } else {
+                        // Normal mode: long press opens the same menu as the three dots
+                        showMenu = true
+                    }
+                }
             )
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("track_list_item_${song.id}"),
@@ -115,16 +127,30 @@ fun TrackListItem(
     ) {
         // Multi-select Checkbox
         if (isSelectionMode) {
-            Checkbox(
-                checked = isSelected,
-                onCheckedChange = { onLongClick?.invoke() ?: onClick() },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = MaterialTheme.colorScheme.primary,
-                    uncheckedColor = OneUITextSecondary,
-                    checkmarkColor = Color.Black
-                ),
-                modifier = Modifier.padding(end = 8.dp)
-            )
+            // Round selection marker: empty circle, filled with a tick when selected
+            Box(
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (isSelected) {
+                            Modifier.background(MaterialTheme.colorScheme.primary)
+                        } else {
+                            Modifier.border(2.dp, OneUITextSecondary, CircleShape)
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected",
+                        tint = Color.Black,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         } else if (index != null) {
             // Track number index or animated playing indicator
             Box(
@@ -228,6 +254,18 @@ fun TrackListItem(
                     onDismissRequest = { showMenu = false },
                     modifier = Modifier.background(OneUICardElevated)
                 ) {
+                    if (onLongClick != null) {
+                        DropdownMenuItem(
+                            text = { Text("Select", color = OneUITextPrimary) },
+                            onClick = {
+                                showMenu = false
+                                onLongClick()
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        )
+                    }
                     if (onEditMetadata != null) {
                         DropdownMenuItem(
                             text = { Text("Edit Tag & Title", color = OneUITextPrimary) },

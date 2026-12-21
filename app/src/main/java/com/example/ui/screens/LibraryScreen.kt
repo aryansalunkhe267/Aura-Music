@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -38,6 +40,8 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
@@ -78,6 +82,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import com.example.utils.Haptics
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -188,28 +197,24 @@ fun LibraryScreen(
     }
 
     // Categorized song filtering
-    val currentSectionTracks = remember(librarySongs, currentTabTitle, searchQuery) {
+    // Classify every song once (cached) instead of once per tab filter
+    val categoryMap = remember(librarySongs) {
+        librarySongs.associate { it.id to SmartCategorizer.classify(it) }
+    }
+    val currentSectionTracks = remember(librarySongs, currentTabTitle, searchQuery, categoryMap) {
+        fun cat(song: SongEntity) = categoryMap[song.id] ?: SmartCategorizer.Category.ALL
         val baseList = when (currentTabTitle) {
-            "Punjabi" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.PUNJABI
-            }
+            "Punjabi" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.PUNJABI }
             "Hindi" -> librarySongs.filter {
-                val cat = SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "")
-                cat == SmartCategorizer.Category.HINDI || cat == SmartCategorizer.Category.BOLLYWOOD || cat == SmartCategorizer.Category.NINETIES_HINDI
+                val c = cat(it)
+                c == SmartCategorizer.Category.HINDI || c == SmartCategorizer.Category.BOLLYWOOD || c == SmartCategorizer.Category.NINETIES_HINDI
             }
-            "Marathi" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.MARATHI
-            }
-            "Bollywood" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.BOLLYWOOD
-            }
-            "90s Hindi" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.NINETIES_HINDI
-            }
-            "Devotional" -> librarySongs.filter {
-                SmartCategorizer.classify(it.title, it.artist, it.album, it.genre ?: "") == SmartCategorizer.Category.DEVOTIONAL
-            }
-            else -> librarySongs // "Tracks" shows all
+            "Marathi" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.MARATHI }
+            "Bollywood" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.BOLLYWOOD }
+            "90s Hindi" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.NINETIES_HINDI }
+            "Devotional" -> librarySongs.filter { cat(it) == SmartCategorizer.Category.DEVOTIONAL }
+            // Devotional songs live in their own tab, not in the main list
+            else -> librarySongs.filter { cat(it) != SmartCategorizer.Category.DEVOTIONAL }
         }
 
         if (searchQuery.isBlank()) {
@@ -273,15 +278,37 @@ fun LibraryScreen(
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // Select All / Deselect All
-                        IconButton(onClick = {
-                            selectedSongIds = if (selectedSongIds.size == currentSectionTracks.size) {
-                                emptySet()
-                            } else {
-                                currentSectionTracks.map { it.id }.toSet()
-                            }
-                        }) {
-                            Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = OneUITextPrimary)
+                        val allSelected = currentSectionTracks.isNotEmpty() &&
+                            selectedSongIds.size == currentSectionTracks.size
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                                .clickable {
+                                    selectedSongIds = if (allSelected) {
+                                        emptySet()
+                                    } else {
+                                        currentSectionTracks.map { it.id }.toSet()
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.SelectAll,
+                                contentDescription = "Select All",
+                                tint = OneUITextPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (allSelected) "None" else "All",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = OneUITextPrimary
+                            )
                         }
+                        Spacer(modifier = Modifier.width(4.dp))
 
                         // Play Next
                         IconButton(onClick = {
@@ -849,10 +876,27 @@ private fun TrackListWithFastScroll(
     var dragSelectMode by remember { mutableStateOf<Boolean?>(null) }
     var initialDragIndex by remember { mutableIntStateOf(-1) }
 
+    val scrollScope = rememberCoroutineScope()
+    val hapticContext = LocalContext.current
+    // Position of the song that is playing now, and whether it is currently off screen
+    val playingIndex = remember(tracks, currentPlayingSongId) {
+        if (currentPlayingSongId == null) -1 else tracks.indexOfFirst { it.id == currentPlayingSongId }
+    }
+    val playingIsAbove by remember(playingIndex) {
+        derivedStateOf { playingIndex >= 0 && playingIndex < listState.firstVisibleItemIndex }
+    }
+    val playingIsBelow by remember(playingIndex) {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            playingIndex >= 0 && playingIndex > last
+        }
+    }
+
     val currentTracks by rememberUpdatedState(tracks)
     val currentSelectedIds by rememberUpdatedState(selectedSongIds)
     val currentOnToggle by rememberUpdatedState(onToggleSelection)
     val currentOnSetSongsSelected by rememberUpdatedState(onSetSongsSelected)
+    val currentSelectionMode by rememberUpdatedState(isSelectionMode)
 
     if (tracks.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -873,7 +917,9 @@ private fun TrackListWithFastScroll(
                             val hitItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
                                 offset.y.toInt() in item.offset..(item.offset + item.size)
                             }
-                            if (hitItem != null && hitItem.index in currentTracks.indices) {
+                            // Long press now opens the song menu; drag-select only works once
+                            // selection mode has been started (via "Select" in the menu).
+                            if (currentSelectionMode && hitItem != null && hitItem.index in currentTracks.indices) {
                                 val song = currentTracks[hitItem.index]
                                 val isCurrentlySelected = currentSelectedIds.contains(song.id)
                                 val willSelect = !isCurrentlySelected
@@ -883,6 +929,7 @@ private fun TrackListWithFastScroll(
                             }
                         },
                         onDrag = { change, _ ->
+                            if (dragSelectMode == null) return@detectDragGesturesAfterLongPress
                             change.consume()
                             val hitItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
                                 change.position.y.toInt() in item.offset..(item.offset + item.size)
@@ -934,6 +981,38 @@ private fun TrackListWithFastScroll(
                     onOpenAudioEditor = { onOpenAudioEditor(song) },
                     onAddToPlaylistClick = { onAddToPlaylistClick(song) },
                     onEditMetadata = { onEditMetadata(song) }
+                )
+            }
+        }
+
+        // "Scroll to current song" button, shown only when the playing song is off screen
+        AnimatedVisibility(
+            visible = playingIsAbove || playingIsBelow,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp, end = 28.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF2E2E33).copy(alpha = 0.95f))
+                    .clickable {
+                        Haptics.tick(hapticContext)
+                        scrollScope.launch {
+                            listState.animateScrollToItem((playingIndex - 2).coerceAtLeast(0))
+                        }
+                    }
+                    .testTag("scroll_to_current_song"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (playingIsAbove) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Scroll to current song",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
                 )
             }
         }
@@ -1193,7 +1272,19 @@ private fun ArtistsTabView(
     onSongSelected: (SongEntity, List<SongEntity>) -> Unit
 ) {
     val artistGroups = remember(librarySongs) {
-        librarySongs.groupBy { MetadataSanitizer.getCanonicalArtist(it.artist) }
+        // A song appears under EVERY artist credited on it; spelling/case variants merge into one
+        val byKey = HashMap<String, MutableList<SongEntity>>()
+        val names = HashMap<String, MutableMap<String, Int>>()
+        for (song in librarySongs) {
+            for (name in MetadataSanitizer.splitArtists(song.artist)) {
+                val key = name.lowercase().filter { it.isLetterOrDigit() }.ifEmpty { name }
+                byKey.getOrPut(key) { mutableListOf() }.add(song)
+                names.getOrPut(key) { HashMap() }.merge(name, 1, Int::plus)
+            }
+        }
+        byKey.entries.associate { (key, songs) ->
+            names[key]!!.maxByOrNull { it.value }!!.key to songs.distinctBy { it.id }
+        }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
     }
 
     if (artistGroups.isEmpty()) {

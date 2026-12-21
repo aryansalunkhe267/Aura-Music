@@ -84,6 +84,38 @@ import kotlinx.coroutines.launch
  * - Curated Regional Rails ("Punjabi Top 50", "Hindi Trending", "Marathi Top Charts").
  * - Direct lossless downloading into Android's public Music storage.
  */
+private data class MoodMix(val id: String, val title: String, val subtitle: String, val query: String)
+
+private data class FeaturedMix(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val coverUrl: String?,
+    val songs: List<SongEntity>
+)
+
+private val MOOD_MIXES = listOf(
+    MoodMix("punjabi_power", "Punjabi Power Hits", "Sidhu, AP Dhillon, Diljit & Karan Aujla", "latest punjabi hit songs"),
+    MoodMix("bollywood_romance", "Bollywood Romance", "Arijit Singh, Shreya Ghoshal, Atif Aslam", "bollywood romantic songs arijit singh"),
+    MoodMix("marathi_beats", "Dhol Tasha & Marathi Beats", "Ajay-Atul, Zingaat, Malhari", "marathi dhol tasha songs"),
+    MoodMix("lofi_chill", "Late Night Lo-Fi", "Calm beats and soothing focus music", "hindi lofi chill songs"),
+    MoodMix("gym_energy", "Gym & High Energy", "Punchy Punjabi and rap workout tracks", "punjabi gym workout songs"),
+    MoodMix("sufi_ghazal", "Sufi & Ghazal", "Nusrat, Rahat, Jagjit Singh", "sufi ghazal songs"),
+    MoodMix("devotional", "Devotional & Aarti", "Bhajans, kirtan and aarti", "bhajan aarti devotional songs")
+)
+
+/** Tries the YouTube-based source first, then JioSaavn, so a chart is rarely empty. */
+private suspend fun fetchChart(primary: suspend () -> List<SongEntity>, fallbackQuery: String): List<SongEntity> {
+    try {
+        val r = primary()
+        if (r.isNotEmpty()) return r
+    } catch (_: Exception) {}
+    return try {
+        JioSaavnApiClient.api.searchSongs(fallbackQuery, limit = 25).body()?.data?.results
+            ?.map { JioSaavnApiClient.mapToSongEntity(it) } ?: emptyList()
+    } catch (_: Exception) { emptyList() }
+}
+
 @Composable
 fun OnlineExploreScreen(
     personalizationRepository: PersonalizationRepository,
@@ -113,30 +145,51 @@ fun OnlineExploreScreen(
     var punjabiTop50 by remember { mutableStateOf<List<SongEntity>>(emptyList()) }
     var hindiTrending by remember { mutableStateOf<List<SongEntity>>(emptyList()) }
     var marathiTopCharts by remember { mutableStateOf<List<SongEntity>>(emptyList()) }
-    val featuredPlaylists = remember { OnlineMusicCatalog.getFeaturedPlaylists() }
+    var featuredMixes by remember { mutableStateOf<List<FeaturedMix>>(emptyList()) }
+    var isLoadingRails by remember { mutableStateOf(true) }
+    var retryTick by remember { mutableStateOf(0) }
 
     // Load personalized rails from taste vector and fetch real NewPipeExtractor trending charts
-    LaunchedEffect(refreshTrigger) {
+    LaunchedEffect(refreshTrigger, retryTick) {
+        isLoadingRails = true
         val rails = personalizationRepository.getPersonalizedRails()
         madeForYouTracks = rails.madeForYou
         recentListensTracks = rails.basedOnRecentListens
         rediscoverOfflineTracks = rails.rediscoverOffline
 
-        // Fetch real, trending Punjabi and Hindi charts directly via NewPipeExtractor
-        coroutineScope.launch {
-            try {
-                val punjabi = StreamingApiClient.fetchTrendingPunjabiCharts()
-                if (punjabi.isNotEmpty()) punjabiTop50 = punjabi
-            } catch (_: Exception) {}
-            try {
-                val hindi = StreamingApiClient.fetchTrendingHindiCharts()
-                if (hindi.isNotEmpty()) hindiTrending = hindi
-            } catch (_: Exception) {}
-            try {
-                val marathi = StreamingApiClient.fetchTrendingMarathiCharts()
-                if (marathi.isNotEmpty()) marathiTopCharts = marathi
-            } catch (_: Exception) {}
+        val jobs = mutableListOf<Job>()
+        jobs += coroutineScope.launch {
+            val r = fetchChart({ StreamingApiClient.fetchTrendingPunjabiCharts() }, "top punjabi songs")
+            if (r.isNotEmpty()) punjabiTop50 = r
         }
+        jobs += coroutineScope.launch {
+            val r = fetchChart({ StreamingApiClient.fetchTrendingHindiCharts() }, "top bollywood hindi songs")
+            if (r.isNotEmpty()) hindiTrending = r
+        }
+        jobs += coroutineScope.launch {
+            val r = fetchChart({ StreamingApiClient.fetchTrendingMarathiCharts() }, "top marathi songs")
+            if (r.isNotEmpty()) marathiTopCharts = r
+        }
+        // Featured mixes are real searches, so every card holds real, playable songs
+        for (mix in MOOD_MIXES) {
+            jobs += coroutineScope.launch {
+                val songs = fetchChart({ StreamingApiClient.searchSongs(mix.query) }, mix.query)
+                if (songs.isNotEmpty()) {
+                    val loaded = FeaturedMix(
+                        id = mix.id,
+                        title = mix.title,
+                        subtitle = mix.subtitle,
+                        coverUrl = songs.firstNotNullOfOrNull { it.coverArtUrl ?: it.albumArtUri },
+                        songs = songs.take(40)
+                    )
+                    val order = MOOD_MIXES.map { it.id }
+                    featuredMixes = (featuredMixes.filter { it.id != mix.id } + loaded)
+                        .sortedBy { order.indexOf(it.id) }
+                }
+            }
+        }
+        jobs.forEach { it.join() }
+        isLoadingRails = false
     }
 
     // Dynamic multi-source search with debounce
@@ -172,7 +225,7 @@ fun OnlineExploreScreen(
                 } catch (_: Exception) {}
             }
 
-            searchResults = if (foundItems.isNotEmpty()) foundItems else OnlineMusicCatalog.searchTracks(q)
+            searchResults = foundItems
             isSearchingOnline = false
         }
     }
@@ -455,8 +508,31 @@ fun OnlineExploreScreen(
                     }
                 }
 
+                // Loading / offline state so empty section titles never hang around with nothing under them
+                val chartsEmpty = punjabiTop50.isEmpty() && hindiTrending.isEmpty() &&
+                    marathiTopCharts.isEmpty() && featuredMixes.isEmpty()
+                if (chartsEmpty) item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (isLoadingRails) {
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Loading trending songs…", color = OneUITextSecondary, fontSize = 13.sp)
+                        } else {
+                            Text("Couldn't load online songs", color = OneUITextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Check your internet connection and try again.", color = OneUITextSecondary, fontSize = 12.sp)
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(onClick = { retryTick++ }) { Text("Retry") }
+                        }
+                    }
+                }
+
                 // Rail 4: 🔥 Punjabi Top 50 (Regional Prioritization)
-                item {
+                if (punjabiTop50.isNotEmpty()) item {
                     ExploreRailHeader(
                         title = "🔥 Punjabi Top 50",
                         subtitle = "Trending Punjabi hits, Sidhu Moose Wala, AP Dhillon, Karan Aujla"
@@ -479,7 +555,7 @@ fun OnlineExploreScreen(
                 }
 
                 // Rail 5: 🏆 Hindi Trending
-                item {
+                if (hindiTrending.isNotEmpty()) item {
                     ExploreRailHeader(
                         title = "🏆 Hindi Trending",
                         subtitle = "Top Bollywood hits & romantic soundtracks"
@@ -503,7 +579,7 @@ fun OnlineExploreScreen(
                 }
 
                 // Rail 6: ⚡ Marathi Top Charts
-                item {
+                if (marathiTopCharts.isNotEmpty()) item {
                     ExploreRailHeader(
                         title = "⚡ Marathi Top Charts",
                         subtitle = "Dhol Tasha, Ajay-Atul classics & modern energy"
@@ -527,7 +603,7 @@ fun OnlineExploreScreen(
                 }
 
                 // Rail 7: 🎧 Featured Playlists
-                item {
+                if (featuredMixes.isNotEmpty()) item {
                     ExploreRailHeader(
                         title = "🎧 Featured Playlists",
                         subtitle = "Curated mood mixes & regional collections"
@@ -537,13 +613,12 @@ fun OnlineExploreScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        items(featuredPlaylists, key = { it.id }) { playlist ->
+                        items(featuredMixes, key = { it.id }) { playlist ->
                             FeaturedPlaylistCard(
                                 playlist = playlist,
                                 onClick = {
                                     if (playlist.songs.isNotEmpty()) {
                                         onPlayTrack(playlist.songs.first(), playlist.songs)
-                                        Toast.makeText(context, "Playing playlist: ${playlist.title}", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             )
@@ -745,7 +820,7 @@ private fun OnlineTrackCard(
  */
 @Composable
 private fun FeaturedPlaylistCard(
-    playlist: OnlineMusicCatalog.OnlinePlaylist,
+    playlist: FeaturedMix,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -766,7 +841,7 @@ private fun FeaturedPlaylistCard(
                     .background(OneUISurfaceDark)
             ) {
                 AsyncImage(
-                    model = playlist.coverUrl,
+                    model = playlist.coverUrl ?: playlist.songs.firstOrNull()?.let { it.coverArtUrl ?: it.albumArtUri },
                     contentDescription = playlist.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -810,7 +885,7 @@ private fun FeaturedPlaylistCard(
             )
 
             Text(
-                text = "${playlist.songCount} Tracks",
+                text = "${playlist.songs.size} Tracks",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,

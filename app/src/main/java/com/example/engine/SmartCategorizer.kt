@@ -27,92 +27,56 @@ object SmartCategorizer {
         DEVOTIONAL("Devotional", "DEVOTIONAL")
     }
 
-    private val GURMUKHI_PATTERN = Pattern.compile("[\u0A00-\u0A7F]")
-    private val DEVANAGARI_PATTERN = Pattern.compile("[\u0900-\u097F]")
-
-    // Devotional / Spiritual keywords
-    private val DEVOTIONAL_KEYWORDS = Regex(
-        """(?i)\b(bhajan|aarti|arti|kirtan|devotional|chalisa|shlok|shloka|mantra|stotra|stuti|ganesh|ganpati|bappa|morya|shiva|shiv|bholenath|mahadev|krishna|radha|ram|shree ram|hanuman|waheguru|ardas|simran|gurbani|vitthal|pandurang|mauli|sai baba|bhakti|devi|mata|amritvela|prayer|temple)\b"""
-    )
-
-    // 90s Hindi golden era keywords
+    // 90s Hindi golden-era artists (only used once a song is known to be Hindi)
     private val NINETIES_KEYWORDS = Regex(
-        """(?i)\b(90s|1990s|nineties|kumar sanu|alka yagnik|udit narayan|anu malik|nadeem shravan|jatin lalit|kavita krishnamurthy|sadhana sargam|abhijeet|bappi lahiri|lata mangeshkar|kishore kumar|mohd rafi|mukesh|anuradha paudwal|sonu nigam 90s|tip tip|main koi aisa geet)\b"""
+        """(?i)\b(90s|1990s|nineties|kumar sanu|alka yagnik|udit narayan|anu malik|nadeem shravan|jatin lalit|kavita krishnamurthy|sadhana sargam|abhijeet|bappi lahiri|lata mangeshkar|kishore kumar|mohd rafi|mohammed rafi|mukesh)\b"""
     )
 
-    // Marathi linguistic & cultural keywords
-    private val MARATHI_KEYWORDS = Regex(
-        """(?i)\b(marathi|abhang|lavani|ajay atul|ajay-atul|natarang|swapnil|mangesh|prahlad shinde|anand shinde|adityaraj|zeemarathi|maharashtra|vitthala|pandharpur|dhurala|sairat|chhatrapati|shivaji)\b"""
-    )
-
-    // Bollywood soundtrack & contemporary Hindi cinema keywords
     private val BOLLYWOOD_KEYWORDS = Regex(
-        """(?i)\b(bollywood|soundtrack|filmi|movie|t-series|tseries|yrf|dharma|zeemusic|pritam|vishal shekhar|amit trivedi|badshah|honey singh|neha kakkar|armaan malik|arijit singh|shreya ghoshal|sunidhi chauhan|atif aslam|remix|club mix|reprise)\b"""
+        """(?i)\b(bollywood|soundtrack|filmi|original motion picture|ost)\b"""
     )
 
-    // Punjabi artists and musical terminology
-    private val PUNJABI_KEYWORDS = Regex(
-        """(?i)\b(punjabi|bhangra|sidhu|moose\s*wala|diljit|dosanjh|ap dhillon|karan aujla|shubh|amrit maan|jassi|tappe|boliyan|gurinder gill|b praak|jaani|hardy sandhu|ammy virk|maninder butter|sunanda|parmish|gippy|mankirt|kulwinder|speed records|white hill)\b"""
-    )
-
-    // General Hindi keywords
-    private val HINDI_KEYWORDS = Regex(
-        """(?i)\b(hindi|ghazal|sufi|qawwali|arijit|shreya|sonu nigam|jubin nautiyal|kk|mohit chauhan|darshan raval|jagjit singh|rahat fateh|pankaj udhas)\b"""
-    )
+    fun classify(song: com.example.data.SongEntity): Category =
+        classify(song.title, song.artist, song.album, song.genre ?: "", song.dataPath ?: song.localPath)
 
     /**
-     * Determines the primary category for a track.
+     * Maps the single [SongClassifier] result onto a library category.
+     * Devotional songs are their own category and never appear in language lists.
      */
     fun classify(
         title: String,
         artist: String,
         album: String,
-        genre: String = ""
+        genre: String = "",
+        path: String? = null
     ): Category {
-        val combined = "$title $artist $album $genre"
-
-        // 1. Devotional takes highest thematic precedence
-        if (DEVOTIONAL_KEYWORDS.containsMatchIn(combined)) {
-            return Category.DEVOTIONAL
+        val r = SongClassifier.classify(title, artist, album, genre, path)
+        if (r.isDevotional) return Category.DEVOTIONAL
+        return when (r.language) {
+            SongClassifier.Language.PUNJABI -> Category.PUNJABI
+            SongClassifier.Language.MARATHI -> Category.MARATHI
+            SongClassifier.Language.HINDI -> {
+                val text = "$title $artist $album $genre"
+                when {
+                    NINETIES_KEYWORDS.containsMatchIn(text) -> Category.NINETIES_HINDI
+                    BOLLYWOOD_KEYWORDS.containsMatchIn(text) -> Category.BOLLYWOOD
+                    else -> Category.HINDI
+                }
+            }
+            SongClassifier.Language.OTHER -> Category.ALL
         }
-
-        // 2. 90s Hindi classics
-        if (NINETIES_KEYWORDS.containsMatchIn(combined)) {
-            return Category.NINETIES_HINDI
-        }
-
-        // 3. Marathi
-        if (MARATHI_KEYWORDS.containsMatchIn(combined)) {
-            return Category.MARATHI
-        }
-
-        // 4. Gurmukhi script detection or Punjabi keywords
-        if (GURMUKHI_PATTERN.matcher(combined).find() || PUNJABI_KEYWORDS.containsMatchIn(combined)) {
-            return Category.PUNJABI
-        }
-
-        // 5. Bollywood
-        if (BOLLYWOOD_KEYWORDS.containsMatchIn(combined) || genre.contains("Soundtrack", ignoreCase = true) || genre.contains("Bollywood", ignoreCase = true)) {
-            return Category.BOLLYWOOD
-        }
-
-        // 6. Devanagari script detection or Hindi keywords
-        if (DEVANAGARI_PATTERN.matcher(combined).find() || HINDI_KEYWORDS.containsMatchIn(combined)) {
-            return Category.HINDI
-        }
-
-        return Category.ALL
     }
 
     /**
-     * Checks if two songs match the same linguistic/genre category for language-locked auto-queue.
+     * Two songs match when they have the same language (devotional is its own group).
+     * Unknown-language songs match anything so the auto-queue never runs dry.
      */
     fun isSameCategory(songA: com.example.data.SongEntity, songB: com.example.data.SongEntity): Boolean {
-        val catA = classify(songA.title, songA.artist, songA.album, songA.genre ?: "")
-        val catB = classify(songB.title, songB.artist, songB.album, songB.genre ?: "")
-        if (catA == Category.ALL || catB == Category.ALL) {
-            return true
-        }
-        return catA == catB
+        val a = SongClassifier.classify(songA)
+        val b = SongClassifier.classify(songB)
+        if (a.isDevotional != b.isDevotional) return false
+        if (a.isDevotional) return true
+        if (a.language == SongClassifier.Language.OTHER || b.language == SongClassifier.Language.OTHER) return true
+        return a.language == b.language
     }
 }

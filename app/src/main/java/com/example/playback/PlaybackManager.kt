@@ -148,6 +148,7 @@ object PlaybackManager {
 
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlayingNow: Boolean) {
+                if (resolvingStream && !isPlayingNow) return
                 _isPlaying.value = isPlayingNow
                 if (isPlayingNow) {
                     trackPlayStartTimeMs = System.currentTimeMillis()
@@ -322,6 +323,7 @@ object PlaybackManager {
         if (now - lastControlTimestamp < 300L) return
         lastControlTimestamp = now
 
+        if (resolvingStream) return
         mainHandler.post {
             val player = exoPlayer ?: return@post
             val willPlay = !player.isPlaying
@@ -500,6 +502,9 @@ object PlaybackManager {
      */
     private var playbackGeneration = 0
 
+    // True while an online song's stream is being looked up; the UI shows "playing" and taps on play/pause are ignored
+    @Volatile private var resolvingStream = false
+
     // Resolved stream URLs, so the next song can start instantly
     private val streamCache = java.util.concurrent.ConcurrentHashMap<String, Pair<com.example.api.DirectStreamResult, Long>>()
 
@@ -528,7 +533,13 @@ object PlaybackManager {
         val player = exoPlayer ?: return
         // A newer request replaces older ones, so a slow earlier song can never override the one you picked last
         val generation = ++playbackGeneration
-        if (song.sourceType == "ONLINE" && song.streamUrl.isNullOrBlank()) _isBuffering.value = true
+        if (song.sourceType == "ONLINE" && song.streamUrl.isNullOrBlank()) {
+            resolvingStream = true
+            _isBuffering.value = true
+            _isPlaying.value = true
+        } else {
+            resolvingStream = false
+        }
 
         mainScope.launch {
             try {
@@ -660,6 +671,7 @@ object PlaybackManager {
                 }
 
                 if (generation != playbackGeneration) return@launch // user already moved on
+                resolvingStream = false
 
                 if (playSong.contentUri.startsWith("youtube://") && playSong.streamUrl.isNullOrBlank()) {
                     _isBuffering.value = false
@@ -678,6 +690,11 @@ object PlaybackManager {
                 prefetchNextStream()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed executing playback for ${song.title}: ${e.message}", e)
+                if (generation == playbackGeneration) {
+                    resolvingStream = false
+                    _isBuffering.value = false
+                    _isPlaying.value = false
+                }
             }
         }
     }

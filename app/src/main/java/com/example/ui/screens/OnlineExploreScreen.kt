@@ -331,9 +331,9 @@ fun OnlineExploreScreen(
             if (isSearchingOnline) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        com.example.ui.components.HeartbeatLoader()
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Querying JioSaavn Regional Stream...", color = OneUITextSecondary, fontSize = 13.sp)
+                        Text("Searching…", color = OneUITextSecondary, fontSize = 13.sp)
                     }
                 }
             } else if (searchResults.isEmpty()) {
@@ -519,9 +519,9 @@ fun OnlineExploreScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         if (isLoadingRails) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            com.example.ui.components.HeartbeatLoader()
                             Spacer(modifier = Modifier.height(12.dp))
-                            Text("Loading trending songs…", color = OneUITextSecondary, fontSize = 13.sp)
+                            Text("Loading…", color = OneUITextSecondary, fontSize = 13.sp)
                         } else {
                             Text("Couldn't load online songs", color = OneUITextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             Text("Check your internet connection and try again.", color = OneUITextSecondary, fontSize = 12.sp)

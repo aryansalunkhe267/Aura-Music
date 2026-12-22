@@ -498,8 +498,37 @@ object PlaybackManager {
      * Prepares and plays media item reliably using MediaItem.fromUri().
      * Resolves Spotify imported tracks to JioSaavn streams on the fly.
      */
+    private var playbackGeneration = 0
+
+    // Resolved stream URLs, so the next song can start instantly
+    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, Pair<com.example.api.DirectStreamResult, Long>>()
+
+    private suspend fun resolveYoutubeStream(song: SongEntity): com.example.api.DirectStreamResult? {
+        val cached = streamCache[song.contentUri]
+        if (cached != null && System.currentTimeMillis() - cached.second < 30 * 60 * 1000L) return cached.first
+        val result = com.example.api.StreamingApiClient.extractDirectStream(
+            songOrUrl = song.contentUri,
+            fallbackTitle = song.title,
+            fallbackArtist = song.artist
+        )
+        if (result != null) streamCache[song.contentUri] = result to System.currentTimeMillis()
+        return result
+    }
+
+    /** Warms up the stream of the next online song while the current one plays. */
+    private fun prefetchNextStream() {
+        val next = _queue.value.getOrNull(_currentQueueIndex.value + 1) ?: return
+        if (!next.contentUri.startsWith("youtube://") || !next.streamUrl.isNullOrBlank()) return
+        mainScope.launch(Dispatchers.IO) {
+            try { resolveYoutubeStream(next) } catch (_: Exception) {}
+        }
+    }
+
     private fun executePlayback(song: SongEntity) {
         val player = exoPlayer ?: return
+        // A newer request replaces older ones, so a slow earlier song can never override the one you picked last
+        val generation = ++playbackGeneration
+        if (song.sourceType == "ONLINE" && song.streamUrl.isNullOrBlank()) _isBuffering.value = true
 
         mainScope.launch {
             try {
@@ -521,11 +550,7 @@ object PlaybackManager {
                     // Bridge YouTube / Spotify imported tracks or Online streams to direct high-quality m4a audio stream
                     if ((current.contentUri.startsWith("youtube://") || current.contentUri.startsWith("piped://")) && current.streamUrl.isNullOrBlank()) {
                         try {
-                            val result = com.example.api.StreamingApiClient.extractDirectStream(
-                                songOrUrl = current.contentUri,
-                                fallbackTitle = current.title,
-                                fallbackArtist = current.artist
-                            )
+                            val result = resolveYoutubeStream(current)
                             if (result != null) {
                                 current = current.copy(
                                     streamUrl = result.streamUrl,
@@ -634,6 +659,15 @@ object PlaybackManager {
                     Pair(current, mediaItemBuilder.build())
                 }
 
+                if (generation != playbackGeneration) return@launch // user already moved on
+
+                if (playSong.contentUri.startsWith("youtube://") && playSong.streamUrl.isNullOrBlank()) {
+                    _isBuffering.value = false
+                    _isPlaying.value = false
+                    android.widget.Toast.makeText(appContext, "Couldn't load \"${playSong.title}\". Try another song.", android.widget.Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+
                 // Update UI state and command player on the Main thread
                 _currentSong.value = playSong
                 player.setMediaItem(mediaItem)
@@ -641,6 +675,7 @@ object PlaybackManager {
                 player.play()
                 PulseMusicWidget.notifyWidgetUpdate(appContext, isPlayingOverride = true)
                 Log.d(TAG, "Playing track ${playSong.id} via background-prepared media item")
+                prefetchNextStream()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed executing playback for ${song.title}: ${e.message}", e)
             }

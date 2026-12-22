@@ -111,6 +111,9 @@ object StreamingApiClient {
                         continue
                     }
 
+                    val rawName = item.name ?: ""
+                    if (isNonOfficialUpload(rawName)) continue
+
                     val videoId = extractStreamId(item.url)
                     val numericId = (videoId.hashCode().toLong() and 0x7FFFFFFF) + 6_000_000L
                     val bestThumb = item.thumbnails.maxByOrNull { it.width }?.url
@@ -119,8 +122,8 @@ object StreamingApiClient {
                     results.add(
                         SongEntity(
                             id = numericId,
-                            title = item.name ?: "Unknown Track",
-                            artist = item.uploaderName ?: "Unknown Artist",
+                            title = cleanOnlineTitle(rawName).ifBlank { "Unknown Track" },
+                            artist = (item.uploaderName ?: "Unknown Artist").replace(Regex("(?i)\\s*-\\s*topic$"), ""),
                             album = "Online Stream",
                             durationMs = durSec * 1000L,
                             contentUri = "youtube://$videoId",
@@ -141,6 +144,24 @@ object StreamingApiClient {
         }
         return@withContext results
     }
+
+    /** Playlists, mashups, jukeboxes, "1 hour" loops and similar uploads are not real single songs. */
+    private val NON_OFFICIAL = Regex(
+        "(?i)(playlist|mashup|jukebox|non[- ]?stop|nonstop|compilation|full album|\\b\\d+\\s*(hours?|hrs?)\\b|" +
+            "best of|top \\d+|mix\\b|lofi mix|slowed|sped up|8d audio|reaction|status video|whatsapp status|" +
+            "ringtone|karaoke|cover by|tutorial|how to)"
+    )
+
+    private fun isNonOfficialUpload(title: String): Boolean = NON_OFFICIAL.containsMatchIn(title)
+
+    /** "Ashke (Official Music Video)" -> "Ashke", "Tera Fitoor Lyrical Video" -> "Tera Fitoor". */
+    private val TITLE_NOISE = Regex(
+        "(?i)\\s*[\\(\\[]\\s*(official\\s*)?(music\\s*)?(lyrical\\s*|lyric\\s*)?(video|audio|visualizer|full\\s*video|full\\s*song|hd|4k|8k)[^\\)\\]]*[\\)\\]]" +
+            "|\\s*\\|.*$|\\s*[-–]\\s*(official|lyrical|lyric)\\s*(music\\s*)?(video|audio)?.*$" +
+            "|\\s+(official|lyrical|lyric)\\s+(music\\s+)?(video|audio)\\b.*$"
+    )
+
+    private fun cleanOnlineTitle(raw: String): String = raw.replace(TITLE_NOISE, "").trim()
 
     suspend fun fetchTrendingPunjabiCharts(): List<SongEntity> = searchSongs("trending punjabi songs")
     suspend fun fetchTrendingHindiCharts(): List<SongEntity> = searchSongs("trending hindi bollywood songs")
@@ -182,20 +203,8 @@ object StreamingApiClient {
             val bestThumb = streamInfo.thumbnails.maxByOrNull { it.width }?.url
                 ?: streamInfo.thumbnails.firstOrNull()?.url
 
-            // Accurate Synced Lyrics: Query LRCLIB directly, completely replacing YouTube auto-caption ASR tags ([sangeet]/[hansi])
-            val qTitle = if (streamInfo.name.isNotBlank()) streamInfo.name else fallbackTitle
-            val qArtist = if (streamInfo.uploaderName.isNotBlank()) streamInfo.uploaderName else fallbackArtist
-            var extractedLrc: String? = null
-
-            if (qTitle.isNotBlank()) {
-                val lrclibResult = LrclibApiClient.fetchLyrics(
-                    title = qTitle,
-                    artist = qArtist,
-                    durationSeconds = streamInfo.duration.takeIf { it > 0 }
-                )
-                extractedLrc = lrclibResult?.syncedLyrics ?: lrclibResult?.plainLyrics
-                    ?: OnlineMusicCatalog.fetchSyncedLyrics(qTitle, qArtist)
-            }
+            // Lyrics are fetched later in the background so playback starts as soon as the stream is known
+            val extractedLrc: String? = null
 
             return@withContext DirectStreamResult(
                 streamUrl = directUrl,

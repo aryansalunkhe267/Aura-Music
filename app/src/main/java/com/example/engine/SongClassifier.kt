@@ -139,7 +139,8 @@ object SongClassifier {
             "jai shree ram", "shree ram", "shri ram", "siya ram", "sita ram", "radhe krishna",
             "radha krishna", "jai mata di", "jai maa", "sai baba", "shirdi", "tirupati", "balaji",
             "ayyappa", "vitthal", "vithal", "pandurang", "abhang", "mangalashtak", "suprabhatam",
-            "tandav", "tandavam"
+            "tandav", "tandavam", "nanak", "guru nanak", "gurdwara", "gurudwara", "sahib", "satguru", "dhan dhan",
+            "mool mantar", "sri guru", "baba nanak", "aar nanak", "paar nanak"
         )
     )
 

@@ -161,7 +161,7 @@ class PersonalizationRepository(
         }
 
         // 3. Rediscover Offline Favorites rail: high-score offline songs matching top artists
-        val allOffline = musicDao.getAllSongsUnlimited()
+        val allOffline = musicDao.getAllSongsUnlimited().filter { it.sourceType != "ONLINE" || it.localPath != null }
         val rediscoverOffline = allOffline.filter { song ->
             taste.topArtists.any { it.artist.contains(song.artist, ignoreCase = true) || song.artist.contains(it.artist, ignoreCase = true) }
         }.take(8).ifEmpty {
@@ -187,7 +187,7 @@ class PersonalizationRepository(
         existingQueue: List<SongEntity>
     ): List<SongEntity> = withContext(Dispatchers.IO) {
         val taste = computeTasteVector()
-        val allOffline = musicDao.getAllSongsUnlimited()
+        val allOffline = musicDao.getAllSongsUnlimited().filter { it.sourceType != "ONLINE" || it.localPath != null }
         val currentCategory = SmartCategorizer.classify(currentSong.title, currentSong.artist, currentSong.album, currentSong.genre ?: "")
 
         val existingIds = existingQueue.map { it.id }.toSet()

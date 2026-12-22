@@ -19,7 +19,7 @@ interface MusicDao {
     suspend fun deleteSongById(songId: Long)
 
     // Main library query: Soft-hidden tracks are omitted from general view
-    @Query("SELECT * FROM songs WHERE isHidden = 0 AND isHiddenFromLibrary = 0 ORDER BY title COLLATE NOCASE ASC")
+    @Query("SELECT * FROM songs WHERE isHidden = 0 AND isHiddenFromLibrary = 0 AND (sourceType != 'ONLINE' OR localPath IS NOT NULL) ORDER BY title COLLATE NOCASE ASC")
     fun getLibrarySongs(): Flow<List<SongEntity>>
 
     // Query for all songs regardless of soft-hide state (for scanning & queue algorithms)

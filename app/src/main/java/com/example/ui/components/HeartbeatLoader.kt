@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -60,7 +61,7 @@ fun HeartbeatLoader(
         // bright part that follows the moving head
         val head = progress * w
         val tail = (head - w * 0.38f).coerceAtLeast(0f)
-        androidx.compose.ui.graphics.drawscope.clipRect(left = tail, right = head) {
+        clipRect(left = tail, top = 0f, right = head, bottom = h) {
             drawPath(path, color, style = stroke)
         }
         drawCircle(color, radius = 3.dp.toPx(), center = Offset(head, run {

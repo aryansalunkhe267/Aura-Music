@@ -72,6 +72,16 @@ class PulseMusicApp : Application() {
                 repeatIntervalTimeUnit = TimeUnit.HOURS
             ).setConstraints(constraints).build()
 
+            // Also run once shortly after every app start so new songs get cover art / artist names quickly
+            WorkManager.getInstance(this).enqueueUniqueWork(
+                "ArtworkAutoFetchOnStart",
+                androidx.work.ExistingWorkPolicy.REPLACE,
+                androidx.work.OneTimeWorkRequestBuilder<com.example.engine.ArtworkAutoFetchWorker>()
+                    .setConstraints(constraints)
+                    .setInitialDelay(40, TimeUnit.SECONDS)
+                    .build()
+            )
+
             WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                 "ArtworkAutoFetchWork",
                 ExistingPeriodicWorkPolicy.KEEP,

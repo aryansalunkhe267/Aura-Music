@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.data.MusicDatabase
+import com.example.data.SongOverrideEntity
 import com.example.data.SongEntity
 import com.example.utils.ArtworkHelper
 import com.example.utils.Id3TagWriter
@@ -44,15 +45,35 @@ class ArtworkAutoFetchWorker(
         val artCacheDir = File(applicationContext.cacheDir, "artwork").apply { mkdirs() }
 
         try {
-            val songs = musicDao.getAllSongsUnlimited()
+            // Only songs that are really on the phone (streamed-only online songs are skipped)
+            val songs = musicDao.getAllSongsUnlimited().filter { it.sourceType != "ONLINE" || it.localPath != null }
             var enrichedCount = 0
 
             for (song in songs) {
-                // Check if already has album art
+                // Check if the song already has REAL album art (a content:// art URI can point at nothing)
                 val cachedFile = File(artCacheDir, "${song.id}.jpg")
-                val hasArt = (cachedFile.exists() && cachedFile.length() > 1000) ||
-                        (!song.albumArtUri.isNullOrBlank() && !song.albumArtUri.contains("default", ignoreCase = true)) ||
-                        (!song.coverArtUrl.isNullOrBlank())
+                val hasArt = (cachedFile.exists() && cachedFile.length() > 1000) || artIsReal(song)
+                val unknownArtist = song.artist.isBlank() || song.artist.contains("unknown", ignoreCase = true)
+
+                if (unknownArtist) {
+                    val info = fetchItunesInfo(song.title.replace(Regex("""\s*\([^)]*\)"""), "").trim(), "")
+                    if (info?.artist != null) {
+                        musicDao.saveSongOverride(
+                            SongOverrideEntity(
+                                songId = song.id,
+                                audioPath = song.dataPath ?: song.localPath,
+                                customTitle = song.title,
+                                customArtist = info.artist,
+                                customAlbum = song.album,
+                                customGenre = song.genre
+                            )
+                        )
+                        musicDao.updateSong(song.copy(artist = info.artist))
+                        enrichedCount++
+                        Log.i(TAG, "Found missing artist for '${song.title}': ${info.artist}")
+                    }
+                    delay(350L)
+                }
 
                 if (!hasArt) {
                     val cleanTitle = song.title.replace(Regex("""\s*\([^)]*\)"""), "").trim()
@@ -108,6 +129,50 @@ class ArtworkAutoFetchWorker(
             Log.e(TAG, "ArtworkAutoFetchWorker error: ${e.message}", e)
             Result.retry()
         }
+    }
+
+    private data class ItunesInfo(val artist: String?, val art: String?)
+
+    private fun normalise(t: String) = t.lowercase().filter { it.isLetterOrDigit() }
+
+    /** Looks a song up by title; only trusts a result whose title really matches. */
+    private fun fetchItunesInfo(title: String, artist: String): ItunesInfo? {
+        return try {
+            val query = if (artist.isBlank()) title else "$artist $title"
+            val url = "https://itunes.apple.com/search?term=${URLEncoder.encode(query, "UTF-8")}&entity=song&limit=5"
+            val request = Request.Builder().url(url).header("User-Agent", "PulseMusic/1.0").build()
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val results = JSONObject(response.body?.string() ?: return null).optJSONArray("results") ?: return null
+                val want = normalise(title)
+                for (i in 0 until results.length()) {
+                    val r = results.getJSONObject(i)
+                    if (normalise(r.optString("trackName")) == want) {
+                        return ItunesInfo(
+                            artist = r.optString("artistName").takeIf { it.isNotBlank() },
+                            art = r.optString("artworkUrl100").takeIf { it.isNotBlank() }
+                                ?.replace("100x100bb.jpg", "600x600bb.jpg")
+                        )
+                    }
+                }
+                null
+            }
+        } catch (e: Exception) { null }
+    }
+
+    private fun artIsReal(song: SongEntity): Boolean {
+        if (!song.coverArtUrl.isNullOrBlank() && song.coverArtUrl.startsWith("http")) return true
+        val uriStr = song.albumArtUri ?: song.coverArtUrl ?: return false
+        if (uriStr.contains("default", ignoreCase = true)) return false
+        return try {
+            when {
+                uriStr.startsWith("content://") ->
+                    applicationContext.contentResolver.openInputStream(Uri.parse(uriStr))?.use { true } ?: false
+                uriStr.startsWith("file://") -> File(Uri.parse(uriStr).path ?: "").let { it.exists() && it.length() > 500 }
+                uriStr.startsWith("http") -> true
+                else -> File(uriStr).exists()
+            }
+        } catch (_: Exception) { false }
     }
 
     private fun fetchItunesCoverArt(title: String, artist: String): String? {

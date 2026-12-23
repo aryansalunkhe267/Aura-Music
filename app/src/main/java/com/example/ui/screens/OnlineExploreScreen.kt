@@ -784,7 +784,7 @@ private fun OnlineTrackCard(
                     modifier = Modifier.size(28.dp).testTag("download_btn_${song.id}")
                 ) {
                     when {
-                        song.isDownloaded -> {
+                        song.isDownloaded || downloadProgress == 100 -> {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Downloaded",

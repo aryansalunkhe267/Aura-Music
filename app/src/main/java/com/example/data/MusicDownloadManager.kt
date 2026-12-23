@@ -44,195 +44,188 @@ class MusicDownloadManager(
     private val activeJobs = mutableMapOf<Long, Job>()
 
     /**
-     * Downloads an online track in the background directly into public Music directory.
+     * Downloads an online track into the phone's public Music/PulseMusic folder.
+     *
+     * - Works for every online source: YouTube-based songs are resolved to a real audio stream first.
+     * - Saved through MediaStore, so it works on Android 10+ without any storage permission and the
+     *   song shows up in every music app (Samsung Music included).
+     * - The real file type is kept (m4a / mp3); MP3 files also get embedded ID3 tags and cover art.
      */
-    fun downloadTrack(song: SongEntity, onCompleted: ((SongEntity) -> Unit)? = null) {
+    fun downloadTrack(
+        song: SongEntity,
+        onCompleted: ((SongEntity) -> Unit)? = null,
+        onFailed: ((String) -> Unit)? = null
+    ) {
         if (song.isDownloaded && !song.localPath.isNullOrBlank() && File(song.localPath).exists()) {
-            Log.d(TAG, "Track ${song.title} is already downloaded.")
             onCompleted?.invoke(song)
             return
         }
-
-        val streamUrl = song.streamUrl ?: song.contentUri
-        if (!streamUrl.startsWith("http://") && !streamUrl.startsWith("https://")) {
-            Log.w(TAG, "Cannot download non-http stream URL: $streamUrl")
-            return
-        }
-
-        // Cancel previous job for this song if any
-        activeJobs[song.id]?.cancel()
+        if (activeJobs.containsKey(song.id)) return
 
         val job = scope.launch {
+            var cacheFile: File? = null
             try {
-                updateProgress(song.id, 5)
+                updateProgress(song.id, 3)
 
-                // 1. Determine public Music directory
-                val publicMusicDir = try {
-                    val baseDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
-                    val pulseDir = File(baseDir, "PulseMusic")
-                    if (!pulseDir.exists()) pulseDir.mkdirs()
-                    if (pulseDir.exists() && pulseDir.canWrite()) pulseDir else baseDir
-                } catch (_: Exception) {
-                    null
-                } ?: context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
-                ?: File(context.filesDir, "Music")
-
-                if (!publicMusicDir.exists()) {
-                    publicMusicDir.mkdirs()
+                // 1. Find a real audio URL
+                var streamUrl = song.streamUrl?.takeIf { it.startsWith("http") }
+                    ?: song.contentUri.takeIf { it.startsWith("http") }
+                var art = song.coverArtUrl ?: song.albumArtUri
+                if (streamUrl == null) {
+                    val resolved = com.example.api.StreamingApiClient.extractDirectStream(
+                        songOrUrl = song.contentUri,
+                        fallbackTitle = song.title,
+                        fallbackArtist = song.artist
+                    ) ?: throw IllegalStateException("Could not find an audio stream for this song")
+                    streamUrl = resolved.streamUrl
+                    if (art.isNullOrBlank()) art = resolved.coverArtUrl
                 }
+                updateProgress(song.id, 8)
 
-                // Clean filename from title and artist
-                val cleanTitle = song.title.replace(Regex("[^a-zA-Z0-9.-]"), "_")
-                val cleanArtist = song.artist.replace(Regex("[^a-zA-Z0-9.-]"), "_")
-                val safeFileName = "${cleanTitle}_${cleanArtist}_320kbps.mp3"
-                val destinationFile = File(publicMusicDir, safeFileName)
-
-                // 2. Download 320kbps stream with chunked progress reporting
-                val url = URL(streamUrl)
-                val connection = url.openConnection() as HttpURLConnection
+                // 2. Download into the app cache first
+                val connection = URL(streamUrl).openConnection() as HttpURLConnection
                 connection.connectTimeout = 15000
-                connection.readTimeout = 25000
+                connection.readTimeout = 30000
                 connection.instanceFollowRedirects = true
-                connection.setRequestProperty("User-Agent", "PulseMusic/2.0")
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) PulseMusic/2.0")
                 connection.connect()
-
                 if (connection.responseCode !in 200..299) {
                     throw IllegalStateException("Server returned HTTP ${connection.responseCode}")
                 }
 
-                val totalLength = connection.contentLength.toLong()
-                var downloadedBytes = 0L
+                val contentType = (connection.contentType ?: "").lowercase()
+                val (extension, mime) = when {
+                    contentType.contains("mpeg") || streamUrl.contains(".mp3", true) -> "mp3" to "audio/mpeg"
+                    contentType.contains("webm") -> "webm" to "audio/webm"
+                    contentType.contains("ogg") -> "ogg" to "audio/ogg"
+                    else -> "m4a" to "audio/mp4" // YouTube / JioSaavn AAC
+                }
 
-                val inputStream: InputStream = connection.inputStream
-                val outputStream = FileOutputStream(destinationFile)
+                val safeName = "${song.title} - ${song.artist}"
+                    .replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(120)
+                val fileName = "$safeName.$extension"
 
-                val buffer = ByteArray(8 * 1024)
-                var bytesRead: Int
-                var lastProgress = 5
-
-                while (inputStream.read(buffer).also { bytesRead = it } != -1) {
-                    outputStream.write(buffer, 0, bytesRead)
-                    downloadedBytes += bytesRead
-
-                    if (totalLength > 0) {
-                        val progress = ((downloadedBytes * 85) / totalLength).toInt().coerceIn(5, 85)
-                        if (progress > lastProgress) {
-                            lastProgress = progress
-                            updateProgress(song.id, progress)
+                cacheFile = File(context.cacheDir, "dl_${song.id}.$extension")
+                val total = connection.contentLength.toLong()
+                var done = 0L
+                var lastProgress = 8
+                connection.inputStream.use { input ->
+                    FileOutputStream(cacheFile).use { out ->
+                        val buffer = ByteArray(16 * 1024)
+                        var n: Int
+                        while (input.read(buffer).also { n = it } != -1) {
+                            out.write(buffer, 0, n)
+                            done += n
+                            if (total > 0) {
+                                val p = (8 + (done * 80 / total)).toInt().coerceIn(8, 88)
+                                if (p > lastProgress) { lastProgress = p; updateProgress(song.id, p) }
+                            }
                         }
                     }
                 }
-
-                outputStream.flush()
-                outputStream.close()
-                inputStream.close()
                 connection.disconnect()
-
+                if (cacheFile.length() < 10_000) throw IllegalStateException("Downloaded file was empty")
                 updateProgress(song.id, 90)
 
-                // 3. Physical ID3 Tag & APIC Album Art writing
-                try {
-                    val artUrl = song.coverArtUrl ?: song.albumArtUri
-                    val artBytes = if (!artUrl.isNullOrBlank() && artUrl.startsWith("http")) {
-                        try {
-                            val artConn = URL(artUrl).openConnection() as HttpURLConnection
-                            artConn.connectTimeout = 10000
-                            artConn.readTimeout = 10000
-                            if (artConn.responseCode in 200..299) {
-                                artConn.inputStream.use { it.readBytes() }
-                            } else null
-                        } catch (_: Exception) {
-                            null
-                        }
-                    } else null
-
-                    Id3TagWriter.writeTags(
-                        mp3File = destinationFile,
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        coverArtBytes = artBytes
-                    )
-                } catch (e: Exception) {
-                    Log.w(TAG, "Could not write ID3 tags to downloaded file: ${e.message}")
+                // 3. MP3 files get real embedded tags + cover art
+                if (extension == "mp3") {
+                    val artBytes = downloadBytes(art)
+                    Id3TagWriter.writeTags(cacheFile, song.title, song.artist, song.album, artBytes)
                 }
 
-                updateProgress(song.id, 95)
+                // 4. Save into Music/PulseMusic
+                val saved = saveToMusicFolder(cacheFile, fileName, mime, song)
+                    ?: throw IllegalStateException("Could not save the file to your Music folder")
+                updateProgress(song.id, 97)
 
-                // 4. Auto-Sync: Insert file into MediaStore.Audio.Media & trigger system media scan
-                var mediaStoreContentUri: Uri? = null
-                try {
-                    val values = ContentValues().apply {
-                        put(MediaStore.Audio.Media.TITLE, song.title)
-                        put(MediaStore.Audio.Media.ARTIST, song.artist)
-                        put(MediaStore.Audio.Media.ALBUM, song.album)
-                        put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
-                        put(MediaStore.Audio.Media.DATA, destinationFile.absolutePath)
-                        put(MediaStore.Audio.Media.IS_MUSIC, 1)
-                        put(MediaStore.Audio.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
-                        put(MediaStore.Audio.Media.SIZE, destinationFile.length())
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/PulseMusic")
-                        }
-                    }
-                    mediaStoreContentUri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                } catch (e: Exception) {
-                    Log.w(TAG, "MediaStore insert fallback to MediaScanner: ${e.message}")
-                }
-
-                // Scan with MediaScannerConnection for universal Android MediaStore integration
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(destinationFile.absolutePath),
-                    arrayOf("audio/mpeg")
-                ) { path, uri ->
-                    Log.d(TAG, "MediaScanner finished: $path -> $uri")
-                }
-
-                val finalContentUri = mediaStoreContentUri?.toString() ?: Uri.fromFile(destinationFile).toString()
-                val localFilePath = destinationFile.absolutePath
-
-                // 5. Update Room database with offline path and status
-                musicDao.updateDownloadStatus(
-                    songId = song.id,
-                    progress = 100,
-                    isDownloaded = true,
-                    localPath = localFilePath,
-                    contentUri = finalContentUri
-                )
-
-                val updatedSong = song.copy(
-                    localPath = localFilePath,
-                    contentUri = finalContentUri,
+                // 5. The saved file becomes a normal library song (same id as a MediaStore scan would give it)
+                val newId = saved.mediaId ?: song.id
+                val localSong = song.copy(
+                    id = newId,
+                    contentUri = saved.contentUri,
+                    dataPath = saved.path,
+                    localPath = saved.path,
+                    coverArtUrl = art ?: song.coverArtUrl,
+                    albumArtUri = art ?: song.albumArtUri,
+                    streamUrl = null,
                     sourceType = "LOCAL",
                     isDownloaded = true,
-                    downloadProgress = 100
+                    downloadProgress = 100,
+                    size = cacheFile.length()
                 )
-                musicDao.insertSong(updatedSong)
+                if (newId != song.id) musicDao.deleteSongById(song.id)
+                musicDao.insertSong(localSong)
 
                 updateProgress(song.id, 100)
-                Log.d(TAG, "Successfully downloaded: ${song.title} to $localFilePath")
-
-                withContext(Dispatchers.Main) {
-                    onCompleted?.invoke(updatedSong)
-                }
-
+                withContext(Dispatchers.Main) { onCompleted?.invoke(localSong) }
             } catch (e: Exception) {
                 Log.e(TAG, "Error downloading ${song.title}: ${e.message}", e)
                 updateProgress(song.id, 0)
-                musicDao.updateDownloadStatus(
-                    songId = song.id,
-                    progress = 0,
-                    isDownloaded = false,
-                    localPath = null,
-                    contentUri = song.contentUri
-                )
+                withContext(Dispatchers.Main) { onFailed?.invoke(e.message ?: "Download failed") }
             } finally {
+                cacheFile?.delete()
                 activeJobs.remove(song.id)
             }
         }
-
         activeJobs[song.id] = job
+    }
+
+    private class SavedFile(val contentUri: String, val path: String?, val mediaId: Long?)
+
+    private fun downloadBytes(url: String?): ByteArray? {
+        if (url.isNullOrBlank() || !url.startsWith("http")) return null
+        return try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 10000; c.readTimeout = 10000
+            if (c.responseCode in 200..299) c.inputStream.use { it.readBytes() } else null
+        } catch (_: Exception) { null }
+    }
+
+    private fun saveToMusicFolder(source: File, fileName: String, mime: String, song: SongEntity): SavedFile? {
+        val resolver = context.contentResolver
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
+                put(MediaStore.Audio.Media.MIME_TYPE, mime)
+                put(MediaStore.Audio.Media.TITLE, song.title)
+                put(MediaStore.Audio.Media.ARTIST, song.artist)
+                put(MediaStore.Audio.Media.ALBUM, song.album)
+                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/PulseMusic")
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+                ?: return null
+            try {
+                resolver.openOutputStream(uri)?.use { out -> source.inputStream().use { it.copyTo(out) } }
+                    ?: throw IllegalStateException("No output stream")
+                resolver.update(uri, ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+            } catch (e: Exception) {
+                resolver.delete(uri, null, null)
+                throw e
+            }
+            var path: String? = null
+            resolver.query(uri, arrayOf(MediaStore.Audio.Media.DATA), null, null, null)?.use {
+                if (it.moveToFirst()) path = it.getString(0)
+            }
+            return SavedFile(uri.toString(), path, android.content.ContentUris.parseId(uri))
+        }
+
+        // Android 9 and older: plain file in the public Music folder
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "PulseMusic")
+        dir.mkdirs()
+        val dest = File(dir, fileName)
+        source.copyTo(dest, overwrite = true)
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.TITLE, song.title)
+            put(MediaStore.Audio.Media.ARTIST, song.artist)
+            put(MediaStore.Audio.Media.ALBUM, song.album)
+            put(MediaStore.Audio.Media.MIME_TYPE, mime)
+            put(MediaStore.Audio.Media.DATA, dest.absolutePath)
+            put(MediaStore.Audio.Media.IS_MUSIC, 1)
+        }
+        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+        MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mime), null)
+        return SavedFile(uri?.toString() ?: Uri.fromFile(dest).toString(), dest.absolutePath, uri?.let { android.content.ContentUris.parseId(it) })
     }
 
     private suspend fun updateProgress(songId: Long, progress: Int) {

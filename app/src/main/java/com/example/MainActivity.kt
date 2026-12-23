@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.MusicRepository
 import com.example.data.SongEntity
 import com.example.playback.PlaybackManager
 import com.example.ui.components.AudioEditorDialog
@@ -120,6 +121,16 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // SAF Import launcher for local audio files
+                // Editing tags of files owned by other apps needs a one-time system permission prompt
+                var pendingTagRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
+                val tagAccessLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.StartIntentSenderForResult()
+                ) { result ->
+                    val retry = pendingTagRetry
+                    pendingTagRetry = null
+                    if (result.resultCode == RESULT_OK) retry?.invoke()
+                    else Toast.makeText(this@MainActivity, "Saved inside the app only (file edit not allowed)", Toast.LENGTH_LONG).show()
+                }
                 val safLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.OpenMultipleDocuments()
                 ) { uris ->
@@ -514,7 +525,37 @@ class MainActivity : ComponentActivity() {
                                             onSaveMetadataOverride = { songId, title, artist, album, genre ->
                                                 coroutineScope.launch {
                                                     repository.saveSongMetadataOverride(songId, title, artist, album, genre)
-                                                    Toast.makeText(context, "Saved metadata override permanently", Toast.LENGTH_SHORT).show()
+                                                    val song = repository.getSong(songId)
+                                                    if (song == null) {
+                                                        Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
+                                                        return@launch
+                                                    }
+                                                    fun writeToFile(alreadyAsked: Boolean) {
+                                                        coroutineScope.launch {
+                                                            when (val r = repository.writeTagsToFile(song, title, artist, album, genre)) {
+                                                                is MusicRepository.TagFileResult.Written -> Toast.makeText(
+                                                                    context,
+                                                                    if (r.embedded) "Saved to the song file" else "Saved. Phone library updated (file tags are edited for MP3 only)",
+                                                                    Toast.LENGTH_LONG
+                                                                ).show()
+                                                                is MusicRepository.TagFileResult.NeedsAccess -> {
+                                                                    if (alreadyAsked) {
+                                                                        Toast.makeText(context, "Saved inside the app only", Toast.LENGTH_LONG).show()
+                                                                    } else {
+                                                                        pendingTagRetry = { writeToFile(true) }
+                                                                        tagAccessLauncher.launch(IntentSenderRequest.Builder(r.intentSender).build())
+                                                                    }
+                                                                }
+                                                                is MusicRepository.TagFileResult.NotSupported -> Toast.makeText(
+                                                                    context, "Saved inside the app (this file can't be edited directly)", Toast.LENGTH_LONG
+                                                                ).show()
+                                                                is MusicRepository.TagFileResult.Failed -> Toast.makeText(
+                                                                    context, "Saved in app. File edit failed: ${r.reason}", Toast.LENGTH_LONG
+                                                                ).show()
+                                                            }
+                                                        }
+                                                    }
+                                                    writeToFile(false)
                                                 }
                                             },
                                             customWallpaperUri = customWallpaperUri,
@@ -533,8 +574,14 @@ class MainActivity : ComponentActivity() {
                                             },
                                             onDownloadTrack = { song ->
                                                 coroutineScope.launch {
-                                                    repository.downloadTrack(song) {
-                                                        Toast.makeText(context, "Downloaded ${song.title} to offline library", Toast.LENGTH_SHORT).show()
+                                                    Toast.makeText(context, "Downloading ${song.title}…", Toast.LENGTH_SHORT).show()
+                                                    repository.downloadTrack(
+                                                        song,
+                                                        onFailed = { reason ->
+                                                            Toast.makeText(context, "Download failed: $reason", Toast.LENGTH_LONG).show()
+                                                        }
+                                                    ) {
+                                                        Toast.makeText(context, "Saved to Music/PulseMusic: ${song.title}", Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
                                             },

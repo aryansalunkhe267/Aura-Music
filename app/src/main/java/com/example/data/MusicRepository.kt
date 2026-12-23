@@ -9,6 +9,7 @@ import android.util.Log
 import com.example.engine.AudioMoodClassifier
 import com.example.engine.ScriptLanguageDetector
 import com.example.engine.SmartCategorizer
+import com.example.utils.Id3TagWriter
 import com.example.engine.SongClassifier
 import com.example.playback.PlaybackManager
 import com.example.utils.MetadataSanitizer
@@ -323,6 +324,75 @@ class MusicRepository(
         }
     }
 
+    sealed class TagFileResult {
+        /** [embedded] = the tags were written inside the audio file itself (MP3); otherwise only the phone's media index was updated. */
+        data class Written(val embedded: Boolean) : TagFileResult()
+        data class NeedsAccess(val intentSender: android.content.IntentSender) : TagFileResult()
+        object NotSupported : TagFileResult()
+        data class Failed(val reason: String) : TagFileResult()
+    }
+
+    suspend fun getSong(songId: Long): SongEntity? = withContext(Dispatchers.IO) { musicDao.getSongById(songId) }
+
+    /**
+     * Changes the tags of the real file on the phone.
+     * - Always updates the phone's media index (title / artist / album / genre) so every music app sees the change.
+     * - MP3 files also get the tags written inside the file (existing cover art, track number etc. are kept).
+     * Android asks the user once to allow editing files that other apps own.
+     */
+    suspend fun writeTagsToFile(
+        song: SongEntity,
+        title: String,
+        artist: String,
+        album: String,
+        genre: String?
+    ): TagFileResult = withContext(Dispatchers.IO) {
+        val uri = android.net.Uri.parse(song.contentUri)
+        if (uri.scheme != "content" || uri.authority != "media") return@withContext TagFileResult.NotSupported
+        val resolver = context.contentResolver
+        try {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Audio.Media.TITLE, title)
+                put(android.provider.MediaStore.Audio.Media.ARTIST, artist)
+                put(android.provider.MediaStore.Audio.Media.ALBUM, album)
+            }
+            resolver.update(uri, values, null, null)
+            if (!genre.isNullOrBlank() && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                try {
+                    resolver.update(uri, android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Audio.Media.GENRE, genre)
+                    }, null, null)
+                } catch (_: SecurityException) { throw }
+                catch (_: Exception) {}
+            }
+
+            var embedded = false
+            if ((resolver.getType(uri) ?: "") == "audio/mpeg") {
+                val temp = java.io.File(context.cacheDir, "tagedit_${song.id}.mp3")
+                try {
+                    resolver.openInputStream(uri)?.use { input -> temp.outputStream().use { input.copyTo(it) } }
+                    if (temp.length() > 0 && Id3TagWriter.writeTags(temp, title, artist, album, null, genre)) {
+                        resolver.openOutputStream(uri, "wt")?.use { out -> temp.inputStream().use { it.copyTo(out) } }
+                        embedded = true
+                    }
+                } finally {
+                    temp.delete()
+                }
+            }
+            TagFileResult.Written(embedded)
+        } catch (e: android.app.RecoverableSecurityException) {
+            TagFileResult.NeedsAccess(e.userAction.actionIntent.intentSender)
+        } catch (e: SecurityException) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                TagFileResult.NeedsAccess(
+                    android.provider.MediaStore.createWriteRequest(resolver, listOf(uri)).intentSender
+                )
+            } else TagFileResult.Failed("No permission to edit this file")
+        } catch (e: Exception) {
+            TagFileResult.Failed(e.message ?: "Unknown error")
+        }
+    }
+
     suspend fun saveCustomLyrics(
         songId: Long,
         lyrics: String,
@@ -616,9 +686,13 @@ class MusicRepository(
         musicDao.insertSong(track)
     }
 
-    suspend fun downloadTrack(track: SongEntity, onComplete: ((SongEntity) -> Unit)? = null) {
+    suspend fun downloadTrack(
+        track: SongEntity,
+        onFailed: ((String) -> Unit)? = null,
+        onComplete: ((SongEntity) -> Unit)? = null
+    ) {
         musicDao.insertSong(track)
-        downloadManager.downloadTrack(track, onComplete)
+        downloadManager.downloadTrack(track, onComplete, onFailed)
     }
 
     suspend fun importSafUris(uris: List<android.net.Uri>): Int = withContext(Dispatchers.IO) {

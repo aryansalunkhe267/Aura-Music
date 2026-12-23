@@ -362,7 +362,7 @@ class MusicRepository(
                     resolver.update(uri, android.content.ContentValues().apply {
                         put(android.provider.MediaStore.Audio.Media.GENRE, genre)
                     }, null, null)
-                } catch (_: SecurityException) { throw }
+                } catch (e: SecurityException) { throw e }
                 catch (_: Exception) {}
             }
 

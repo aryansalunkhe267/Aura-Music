@@ -548,8 +548,10 @@ object PlaybackManager {
     private suspend fun resolveYoutubeStream(song: SongEntity): com.example.api.DirectStreamResult? {
         val cached = streamCache[song.contentUri]
         if (cached != null && System.currentTimeMillis() - cached.second < 30 * 60 * 1000L) return cached.first
-        // Don't wait forever for a slow lookup: after 10s switch to the second source
-        val lookup = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
+        // YouTube lookup runs the whole time (it can be slow the first time). If it hasn't answered after 6s,
+        // the second source (JioSaavn) is tried in parallel and whichever answers first wins.
+        val scope = CoroutineScope(Dispatchers.IO)
+        val yt = scope.async {
             try {
                 com.example.api.StreamingApiClient.extractDirectStream(
                     songOrUrl = song.contentUri,
@@ -558,8 +560,17 @@ object PlaybackManager {
                 )
             } catch (_: Exception) { null }
         }
-        val result = kotlinx.coroutines.withTimeoutOrNull(10_000L) { lookup.await() }
-            ?: com.example.api.StreamingApiClient.findAlternativeStream(song.title, song.artist)
+        var result = withTimeoutOrNull(6_000L) { yt.await() }
+        if (result == null) {
+            val alt = scope.async { com.example.api.StreamingApiClient.findAlternativeStream(song.title, song.artist) }
+            val deadline = System.currentTimeMillis() + 30_000L
+            while (result == null && System.currentTimeMillis() < deadline) {
+                if (yt.isCompleted) result = try { yt.await() } catch (_: Exception) { null }
+                if (result == null && alt.isCompleted) result = try { alt.await() } catch (_: Exception) { null }
+                if (result == null && yt.isCompleted && alt.isCompleted) break
+                if (result == null) delay(150)
+            }
+        }
         if (result != null) streamCache[song.contentUri] = result to System.currentTimeMillis()
         return result
     }

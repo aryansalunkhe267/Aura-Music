@@ -53,7 +53,7 @@ object PlaybackManager {
     // Internal ExoPlayer reference
     private var exoPlayer: ExoPlayer? = null
 
-    fun isPlayerPlaying(): Boolean = exoPlayer?.isPlaying ?: _isPlaying.value
+    fun isPlayerPlaying(): Boolean = exoPlayer?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } ?: _isPlaying.value
 
     private var progressJob: Job? = null
     private var flagSyncJob: Job? = null
@@ -160,7 +160,7 @@ object PlaybackManager {
                     recordCurrentTrackListenTime()
                     stopProgressTracker()
                 }
-                PulseMusicWidget.notifyWidgetUpdate(appContext, isPlayingOverride = isPlayingNow)
+                PulseMusicWidget.notifyWidgetUpdate(appContext, isPlayingOverride = player.playWhenReady || isPlayingNow)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -182,7 +182,7 @@ object PlaybackManager {
                         _isBuffering.value = false
                     }
                 }
-                PulseMusicWidget.notifyWidgetUpdate(appContext, isPlayingOverride = player.isPlaying)
+                PulseMusicWidget.notifyWidgetUpdate(appContext, isPlayingOverride = player.playWhenReady && playbackState != Player.STATE_ENDED && playbackState != Player.STATE_IDLE || player.isPlaying)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -362,9 +362,12 @@ object PlaybackManager {
         if (resolvingStream) return
         mainHandler.post {
             val player = exoPlayer ?: return@post
-            val willPlay = !player.isPlaying
+            // Use "wants to play" (not "audible right now"): while buffering a stream isPlaying is false,
+            // which used to make a pause tap start playback again instead of pausing.
+            val wantsPlay = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+            val willPlay = !wantsPlay
             _isPlaying.value = willPlay
-            if (player.isPlaying) {
+            if (wantsPlay) {
                 player.pause()
             } else {
                 if (player.playbackState == Player.STATE_ENDED) {

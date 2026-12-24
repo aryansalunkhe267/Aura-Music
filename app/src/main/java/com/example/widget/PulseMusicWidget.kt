@@ -107,11 +107,8 @@ class PulseMusicWidget : GlanceAppWidget() {
             val song = PlaybackManager.currentSong.value
 
             // Determine accurate playback state: check PlaybackManager StateFlow first, fallback to persistent prefs
-            val isPlaying = if (PlaybackManager.getPlayer() != null) {
-                PlaybackManager.isPlaying.value
-            } else {
-                prefs.getBoolean(KEY_IS_PLAYING, false)
-            }
+            // Prefs always hold the latest state written by notifyWidgetUpdate (incl. optimistic taps)
+            val isPlaying = prefs.getBoolean(KEY_IS_PLAYING, false)
 
             val title = song?.title ?: prefs.getString(KEY_TITLE, null) ?: "Pulse Music"
             val artist = song?.artist ?: prefs.getString(KEY_ARTIST, null) ?: "Tap to play your library"
@@ -295,7 +292,19 @@ class WidgetControlAction : ActionCallback {
                 this.action = action
                 setPackage(context.packageName)
             }
-            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            try {
+                androidx.core.content.ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {
+                // Background-start restriction: fall back to a PendingIntent, which the system allows from a widget tap
+                try {
+                    android.app.PendingIntent.getForegroundService(
+                        context, cmd.hashCode(), intent,
+                        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                    ).send()
+                } catch (e2: Exception) {
+                    android.util.Log.e("PulseMusicWidget", "Could not start service: ${e2.message}")
+                }
+            }
         }
     }
 }

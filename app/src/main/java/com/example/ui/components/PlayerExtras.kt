@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -59,7 +60,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Swipe up anywhere on the modified area -> [onSwipeUp]. */
-fun Modifier.swipeUpForDetails(onSwipeUp: () -> Unit): Modifier = androidx.compose.ui.composed {
+fun Modifier.swipeUpForDetails(onSwipeUp: () -> Unit): Modifier = composed {
     val current by rememberUpdatedState(onSwipeUp)
     val thresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
     val context = LocalContext.current

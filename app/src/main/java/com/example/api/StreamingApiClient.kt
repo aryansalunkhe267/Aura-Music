@@ -168,11 +168,41 @@ object StreamingApiClient {
     suspend fun fetchTrendingMarathiCharts(): List<SongEntity> = searchSongs("trending marathi songs")
 
     private fun inferLanguage(title: String, artist: String): String {
-        val combined = "$title $artist".lowercase()
-        return when {
-            combined.any { it.code in 0x0A00..0x0A7F } || combined.contains("punjabi") || combined.contains("sidhu") || combined.contains("diljit") || combined.contains("aujla") -> "PUNJABI"
-            combined.any { it.code in 0x0900..0x097F } || combined.contains("marathi") -> "MARATHI"
+        val r = com.example.engine.SongClassifier.classify(title, artist)
+        if (r.isDevotional) return "DEVOTIONAL"
+        return when (r.language) {
+            com.example.engine.SongClassifier.Language.PUNJABI -> "PUNJABI"
+            com.example.engine.SongClassifier.Language.MARATHI -> "MARATHI"
             else -> "HINDI"
+        }
+    }
+
+    private fun norm(t: String) = t.lowercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * A second source for the same song (JioSaavn). Used when the YouTube stream is slow, blocked (HTTP 403)
+     * or does not play, so a song rarely fails completely.
+     */
+    suspend fun findAlternativeStream(title: String, artist: String): DirectStreamResult? = withContext(Dispatchers.IO) {
+        try {
+            val want = norm(title)
+            if (want.length < 2) return@withContext null
+            val results = JioSaavnApiClient.api.searchSongs("$title $artist".trim(), limit = 6)
+                .body()?.data?.results ?: return@withContext null
+            val match = results.map { JioSaavnApiClient.mapToSongEntity(it) }.firstOrNull {
+                val n = norm(it.title)
+                !it.streamUrl.isNullOrBlank() && n.length >= 2 && (n.contains(want) || want.contains(n))
+            } ?: return@withContext null
+            DirectStreamResult(
+                streamUrl = match.streamUrl!!,
+                coverArtUrl = match.coverArtUrl,
+                title = match.title,
+                artist = match.artist,
+                durationMs = match.durationMs
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Alternative stream lookup failed: ${e.message}")
+            null
         }
     }
 

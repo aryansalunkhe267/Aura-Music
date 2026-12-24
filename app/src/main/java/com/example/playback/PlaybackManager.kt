@@ -21,6 +21,7 @@ import com.example.engine.AudioMoodClassifier
 import com.example.engine.SmartCategorizer
 import com.example.widget.PulseMusicWidget
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -30,6 +31,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 enum class RepeatMode {
@@ -184,6 +187,25 @@ object PlaybackManager {
 
             override fun onPlayerError(error: PlaybackException) {
                 Log.e(TAG, "ExoPlayer playback error: [${error.errorCodeName}] ${error.message}", error)
+                // An online song that fails to play gets one retry from the second source
+                val failed = _currentSong.value
+                if (failed != null && failed.sourceType == "ONLINE" && failed.contentUri.startsWith("youtube://") &&
+                    fallbackTriedFor != failed.id
+                ) {
+                    fallbackTriedFor = failed.id
+                    streamCache.remove(failed.contentUri)
+                    mainScope.launch {
+                        val alt = com.example.api.StreamingApiClient.findAlternativeStream(failed.title, failed.artist)
+                        if (alt != null && _currentSong.value?.id == failed.id) {
+                            executePlayback(failed.copy(streamUrl = alt.streamUrl))
+                        } else {
+                            _isBuffering.value = false
+                            _isPlaying.value = false
+                            android.widget.Toast.makeText(appContext, "Couldn't play \"${failed.title}\". Try another song.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    return
+                }
                 _isBuffering.value = false
                 _isPlaying.value = false
                 stopProgressTracker()
@@ -271,7 +293,7 @@ object PlaybackManager {
             var fullQueue = initialQueue
             // Language-Locked Auto-Queue: if single song selected or auto-queue enabled,
             // query matching category songs to create a cohesive linguistic & mood stream
-            if (_languageLockedQueueEnabled.value && initialQueue.size <= 1) {
+            if (_languageLockedQueueEnabled.value && initialQueue.size <= 1 && !song.artist.startsWith("Live Radio")) {
                 val allSongs = repository.librarySongs.firstOrNull() ?: emptyList()
                 val matchingSongs = allSongs.filter { candidate ->
                     candidate.id != song.id && SmartCategorizer.isSameCategory(song, candidate)
@@ -292,6 +314,20 @@ object PlaybackManager {
     }
 
     private var lastControlTimestamp = 0L
+
+    /** Plays an endless-style mix of online songs for an artist or search (used when no radio station matches). */
+    fun playOnlineMix(query: String) {
+        mainScope.launch {
+            val songs = withContext(Dispatchers.IO) {
+                try { com.example.api.StreamingApiClient.searchSongs(query) } catch (_: Exception) { emptyList() }
+            }
+            if (songs.isNotEmpty()) {
+                playSong(songs.first(), songs)
+            } else {
+                android.widget.Toast.makeText(appContext, "No songs found for \"$query\"", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     fun playRadioStation(station: com.example.api.RadioStationItem) {
         val radioSong = SongEntity(
@@ -501,6 +537,7 @@ object PlaybackManager {
      * Resolves Spotify imported tracks to JioSaavn streams on the fly.
      */
     private var playbackGeneration = 0
+    private var fallbackTriedFor: Long = -1L
 
     // True while an online song's stream is being looked up; the UI shows "playing" and taps on play/pause are ignored
     @Volatile private var resolvingStream = false
@@ -511,11 +548,18 @@ object PlaybackManager {
     private suspend fun resolveYoutubeStream(song: SongEntity): com.example.api.DirectStreamResult? {
         val cached = streamCache[song.contentUri]
         if (cached != null && System.currentTimeMillis() - cached.second < 30 * 60 * 1000L) return cached.first
-        val result = com.example.api.StreamingApiClient.extractDirectStream(
-            songOrUrl = song.contentUri,
-            fallbackTitle = song.title,
-            fallbackArtist = song.artist
-        )
+        // Don't wait forever for a slow lookup: after 10s switch to the second source
+        val lookup = kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
+            try {
+                com.example.api.StreamingApiClient.extractDirectStream(
+                    songOrUrl = song.contentUri,
+                    fallbackTitle = song.title,
+                    fallbackArtist = song.artist
+                )
+            } catch (_: Exception) { null }
+        }
+        val result = kotlinx.coroutines.withTimeoutOrNull(10_000L) { lookup.await() }
+            ?: com.example.api.StreamingApiClient.findAlternativeStream(song.title, song.artist)
         if (result != null) streamCache[song.contentUri] = result to System.currentTimeMillis()
         return result
     }

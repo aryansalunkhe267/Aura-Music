@@ -362,7 +362,7 @@ fun EnhancedPlayerSheet(
                     selectedContentColor = OneUITextPrimary,
                     unselectedContentColor = OneUITextSecondary
                 )
-                Tab(
+                if (song?.artist?.startsWith("Live Radio") != true) Tab(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     text = {

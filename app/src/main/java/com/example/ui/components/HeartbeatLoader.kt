@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -22,13 +23,13 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** A blood-red ECG heartbeat line that traces across while something is loading. */
+/** A theme-coloured ECG heartbeat line that traces across while something is loading. */
 @Composable
 fun HeartbeatLoader(
     modifier: Modifier = Modifier,
-    color: Color = Color(0xFFB3001B),
-    width: Dp = 140.dp,
-    height: Dp = 48.dp
+    color: Color = MaterialTheme.colorScheme.primary,
+    width: Dp = 84.dp,
+    height: Dp = 28.dp
 ) {
     val transition = rememberInfiniteTransition(label = "heartbeat")
     val progress by transition.animateFloat(

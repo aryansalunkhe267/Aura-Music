@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Download
@@ -243,7 +244,23 @@ fun OnlineExploreScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
+            IconButton(
+                onClick = onOpenSpotifySync,
+                modifier = Modifier
+                    .padding(end = 12.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), shape = CircleShape)
+                    .size(42.dp)
+                    .testTag("profile_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Person,
+                    contentDescription = "Profile / Sign in",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Explore & Stream",
                     fontSize = 26.sp,
@@ -251,7 +268,7 @@ fun OnlineExploreScreen(
                     color = OneUITextPrimary
                 )
                 Text(
-                    text = "Open-Source Streams + Spotify Sync",
+                    text = "Discover and stream",
                     fontSize = 12.sp,
                     color = OneUITextSecondary
                 )
@@ -273,22 +290,6 @@ fun OnlineExploreScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                IconButton(
-                    onClick = onOpenSpotifySync,
-                    modifier = Modifier
-                        .background(Color(0xFF1DB954).copy(alpha = 0.18f), shape = CircleShape)
-                        .size(40.dp)
-                        .testTag("spotify_sync_header_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Sync,
-                        contentDescription = "Sync Spotify",
-                        tint = Color(0xFF1DB954),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
             }
         }
 
@@ -374,65 +375,6 @@ fun OnlineExploreScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 // Spotify Zero-Config Sync Banner Card
-                item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = OneUICardElevated),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clickable(onClick = onOpenSpotifySync)
-                            .testTag("spotify_sync_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .background(Color(0xFF1DB954), shape = CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "♫",
-                                    color = Color.Black,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(14.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Import Spotify Library",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = OneUITextPrimary
-                                )
-                                Text(
-                                    text = "Zero Client ID needed • Playlists, Liked Songs & Taste Profile",
-                                    fontSize = 11.sp,
-                                    color = OneUITextSecondary,
-                                    lineHeight = 15.sp
-                                )
-                            }
-
-                            Button(
-                                onClick = onOpenSpotifySync,
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1DB954)),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text("Sync", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-
                 // Rail 1: ✨ Made For You (Dynamic Personalization)
                 if (madeForYouTracks.isNotEmpty()) {
                     item {
@@ -515,8 +457,10 @@ fun OnlineExploreScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 40.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .fillParentMaxHeight(0.7f)
+                            .padding(horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
                         if (isLoadingRails) {
                             com.example.ui.components.HeartbeatLoader()

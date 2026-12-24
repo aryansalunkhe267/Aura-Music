@@ -113,12 +113,17 @@ fun RadioScreen(
             val langParam = if (selectedLanguage == "All") "" else selectedLanguage
             val countryParam = if (selectedCountry == "All") "" else selectedCountry
 
-            stations = RadioApiClient.searchStations(
+            var found = RadioApiClient.searchStations(
                 query = query,
                 country = countryParam,
                 language = langParam,
                 limit = 50
             )
+            // Nothing with that name? Try it as a genre / tag (e.g. "punjabi", "bollywood", "90s")
+            if (found.isEmpty() && query.isNotBlank()) {
+                found = RadioApiClient.searchStations(tag = query, country = countryParam, language = langParam, limit = 50)
+            }
+            stations = found
             isLoading = false
         }
     }
@@ -297,7 +302,7 @@ fun RadioScreen(
                     .padding(bottom = 120.dp),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                com.example.ui.components.HeartbeatLoader()
             }
         } else if (stations.isEmpty()) {
             Box(
@@ -306,11 +311,19 @@ fun RadioScreen(
                     .padding(bottom = 120.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "No radio stations found for this query",
-                    fontSize = 14.sp,
-                    color = OneUITextSecondary
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "No radio stations found for this query",
+                        fontSize = 14.sp,
+                        color = OneUITextSecondary
+                    )
+                    if (searchQuery.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = { PlaybackManager.playOnlineMix(searchQuery.trim()) }) {
+                            Text("Play \"${searchQuery.trim()}\" songs instead")
+                        }
+                    }
+                }
             }
         } else {
             LazyColumn(

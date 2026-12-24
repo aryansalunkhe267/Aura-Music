@@ -642,6 +642,8 @@ private fun NowPlayingTabContent(
     onSwipePrevious: () -> Unit = {}
 ) {
     val listState = rememberLazyListState()
+    var showDetails by remember { mutableStateOf(false) }
+    if (showDetails) SongDetailsSheet(song = song, onDismiss = { showDetails = false })
 
     LaunchedEffect(activeLyricIndex, isLyricsCardExpanded) {
         if (isLyricsCardExpanded && activeLyricIndex >= 0 && parsedLyrics.isNotEmpty()) {
@@ -654,6 +656,7 @@ private fun NowPlayingTabContent(
         modifier = Modifier
             .fillMaxSize()
             .swipeToChangeTrack(onSwipeLeft = onSwipeNext, onSwipeRight = onSwipePrevious)
+            .then(if (!isLyricsCardExpanded) Modifier.swipeUpForDetails { showDetails = true } else Modifier)
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -811,11 +814,12 @@ private fun NowPlayingTabContent(
 
             // SPOTIFY-STYLE FLOATING LIVE LYRIC LINE
             // Rendered directly above the track info & scrub controls with real-time transitions
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = OneUICardElevated.copy(alpha = 0.85f)),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .clickable(onClick = onToggleLyricsCard)
                     .testTag("floating_live_lyric_line")
             ) {
@@ -860,6 +864,9 @@ private fun NowPlayingTabContent(
                         modifier = Modifier.size(22.dp)
                     )
                 }
+            }
+            Spacer(Modifier.width(12.dp))
+            VolumeKnob()
             }
 
             Spacer(modifier = Modifier.height(10.dp))

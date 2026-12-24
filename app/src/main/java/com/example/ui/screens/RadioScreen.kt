@@ -202,6 +202,10 @@ fun RadioScreen(
                 modifier = Modifier.fillMaxWidth().testTag("radio_search_input")
             )
 
+            Spacer(modifier = Modifier.height(10.dp))
+
+            com.example.ui.components.FmTuner(onTuned = { searchQuery = it })
+
             Spacer(modifier = Modifier.height(12.dp))
 
             // Country Filter Chips

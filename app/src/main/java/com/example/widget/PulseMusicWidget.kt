@@ -14,6 +14,10 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.action.actionStartService
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -92,6 +96,12 @@ class PulseMusicWidget : GlanceAppWidget() {
     }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        // Load the artwork OFF the main thread, before drawing (also works for online https covers)
+        val prefsEarly = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val songEarly = PlaybackManager.currentSong.value
+        val artEarly = songEarly?.coverArtUrl ?: songEarly?.albumArtUri ?: prefsEarly.getString(KEY_ART_URI, null)
+        val artBitmap: Bitmap? = kotlinx.coroutines.withContext(Dispatchers.IO) { decodeDownsampledBitmap(context, artEarly) }
+
         provideContent {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val song = PlaybackManager.currentSong.value
@@ -144,7 +154,7 @@ class PulseMusicWidget : GlanceAppWidget() {
                             .background(ColorProvider(Color(0xFF222834))),
                         contentAlignment = Alignment.Center
                     ) {
-                        val loadedBitmap: Bitmap? = decodeDownsampledBitmap(context, artUri)
+                        val loadedBitmap: Bitmap? = artBitmap
 
                         if (loadedBitmap != null) {
                             Image(
@@ -199,7 +209,7 @@ class PulseMusicWidget : GlanceAppWidget() {
                             modifier = GlanceModifier
                                 .size(38.dp)
                                 .cornerRadius(19.dp)
-                                .clickable(actionStartService(prevIntent, isForegroundService = true)),
+                                .clickable(actionRunCallback<WidgetControlAction>(actionParametersOf(WidgetControlAction.CMD to "prev"))),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -217,7 +227,7 @@ class PulseMusicWidget : GlanceAppWidget() {
                                 .size(44.dp)
                                 .cornerRadius(22.dp)
                                 .background(ColorProvider(Color(0xFF1DB954)))
-                                .clickable(actionStartService(playPauseIntent, isForegroundService = true)),
+                                .clickable(actionRunCallback<WidgetControlAction>(actionParametersOf(WidgetControlAction.CMD to "playPause"))),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -236,7 +246,7 @@ class PulseMusicWidget : GlanceAppWidget() {
                             modifier = GlanceModifier
                                 .size(38.dp)
                                 .cornerRadius(19.dp)
-                                .clickable(actionStartService(nextIntent, isForegroundService = true)),
+                                .clickable(actionRunCallback<WidgetControlAction>(actionParametersOf(WidgetControlAction.CMD to "next"))),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
@@ -253,12 +263,63 @@ class PulseMusicWidget : GlanceAppWidget() {
 }
 
 /**
+ * Handles widget button taps instantly when the player is already alive (no service round-trip),
+ * and only starts the music service when the app was closed.
+ */
+class WidgetControlAction : ActionCallback {
+    companion object {
+        val CMD = ActionParameters.Key<String>("cmd")
+    }
+
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val cmd = parameters[CMD] ?: return
+        val alive = PlaybackManager.getPlayer() != null && PlaybackManager.currentSong.value != null
+        if (alive) {
+            val expected = if (cmd == "playPause") !PlaybackManager.isPlayerPlaying() else null
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                when (cmd) {
+                    "next" -> PlaybackManager.playNext()
+                    "prev" -> PlaybackManager.playPrevious()
+                    else -> PlaybackManager.playPause()
+                }
+            }
+            // Redraw straight away (optimistic play/pause state), the player listener corrects it if needed
+            PulseMusicWidget.notifyWidgetUpdate(context, isPlayingOverride = expected)
+        } else {
+            val action = when (cmd) {
+                "next" -> MusicService.ACTION_NEXT
+                "prev" -> MusicService.ACTION_PREV
+                else -> MusicService.ACTION_PLAY_PAUSE
+            }
+            val intent = Intent(context, MusicService::class.java).apply {
+                this.action = action
+                setPackage(context.packageName)
+            }
+            androidx.core.content.ContextCompat.startForegroundService(context, intent)
+        }
+    }
+}
+
+/**
  * Safely downsamples artwork to a maximum of 128x128 to prevent RemoteViews IPC
  * buffer overflows (TransactionTooLargeException) and eliminate widget rendering lag.
  */
 private fun decodeDownsampledBitmap(context: Context, artUri: String?, targetSize: Int = 128): Bitmap? {
     if (artUri.isNullOrBlank()) return null
     return try {
+        if (artUri.startsWith("http")) {
+            val c = java.net.URL(artUri).openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 4000; c.readTimeout = 4000
+            val bytes = c.inputStream.use { it.readBytes() }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= targetSize && bounds.outHeight / (sample * 2) >= targetSize) sample *= 2
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })
+        }
         val uri = Uri.parse(artUri)
         val options = BitmapFactory.Options().apply {
             inJustDecodeBounds = true

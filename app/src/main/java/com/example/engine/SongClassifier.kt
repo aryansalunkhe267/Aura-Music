@@ -67,7 +67,7 @@ object SongClassifier {
             "bunty bains", "gagan kokri", "gurnam bhullar", "r nait", "sultaan", "deep jandu",
             "surinder shinda", "sukshinder shinda", "ninja", "himmat sandhu", "karan randhawa", "navv inder",
             "jass bajwa", "gur sidhu", "veet baljit", "inderpal moga", "dilpreet dhillon", "sabba",
-            "sabat batin", "mickey singh", "babbal rai", "harf cheema", "mani longia", "shipra goyal"
+            "sabat batin", "mickey singh", "babbal rai", "harf cheema", "mani longia", "shipra goyal", "sabi bhinder", "bhinder", "cheema y", "gur sidhu", "avvy sra", "nseeb", "jassa dhillon", "gulab sidhu", "kaka", "sukh e", "jaani"
         )
     )
 

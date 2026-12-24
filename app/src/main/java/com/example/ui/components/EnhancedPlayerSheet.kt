@@ -222,6 +222,8 @@ fun EnhancedPlayerSheet(
 
     // 0: Artwork & Controls, 1: Synced Lyrics, 2: Interactive Queue
     var selectedTab by remember { mutableIntStateOf(0) }
+    val isRadioNow = song?.artist?.startsWith("Live Radio") == true
+    LaunchedEffect(isRadioNow) { if (isRadioNow) selectedTab = 0 }
 
     // Scrubbing
     var isUserScrubbing by remember { mutableStateOf(false) }
@@ -349,7 +351,7 @@ fun EnhancedPlayerSheet(
                     selectedContentColor = OneUITextPrimary,
                     unselectedContentColor = OneUITextSecondary
                 )
-                Tab(
+                if (song?.artist?.startsWith("Live Radio") != true) Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     text = {
@@ -641,6 +643,7 @@ private fun NowPlayingTabContent(
     onSwipeNext: () -> Unit = {},
     onSwipePrevious: () -> Unit = {}
 ) {
+    val isRadio = song.artist.startsWith("Live Radio")
     val listState = rememberLazyListState()
     var showDetails by remember { mutableStateOf(false) }
     if (showDetails) SongDetailsSheet(song = song, onDismiss = { showDetails = false })
@@ -759,7 +762,7 @@ private fun NowPlayingTabContent(
                 elevation = CardDefaults.cardElevation(defaultElevation = 14.dp),
                 colors = CardDefaults.cardColors(containerColor = OneUICardElevated),
                 modifier = Modifier
-                    .fillMaxWidth(0.82f)
+                    .fillMaxWidth(if (isRadio) 0.62f else 0.60f)
                     .aspectRatio(1f)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -814,12 +817,12 @@ private fun NowPlayingTabContent(
 
             // SPOTIFY-STYLE FLOATING LIVE LYRIC LINE
             // Rendered directly above the track info & scrub controls with real-time transitions
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Card(
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!isRadio) Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = OneUICardElevated.copy(alpha = 0.85f)),
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .clickable(onClick = onToggleLyricsCard)
                     .testTag("floating_live_lyric_line")
             ) {
@@ -865,8 +868,8 @@ private fun NowPlayingTabContent(
                     )
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            VolumeKnob()
+            Spacer(Modifier.height(if (isRadio) 4.dp else 10.dp))
+            VolumeKnob(size = 132.dp)
             }
 
             Spacer(modifier = Modifier.height(10.dp))

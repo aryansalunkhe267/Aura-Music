@@ -89,7 +89,7 @@ fun Modifier.swipeUpForDetails(onSwipeUp: () -> Unit): Modifier = composed {
  * volume step gives a haptic tick and the ends give a firmer click.
  */
 @Composable
-fun VolumeKnob(modifier: Modifier = Modifier, size: Dp = 56.dp) {
+fun VolumeKnob(modifier: Modifier = Modifier, size: Dp = 132.dp) {
     val context = LocalContext.current
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
@@ -149,27 +149,64 @@ fun VolumeKnob(modifier: Modifier = Modifier, size: Dp = 56.dp) {
                     )
                 }
         ) {
-            val stroke = 5.dp.toPx()
-            val inset = stroke / 2f + 2.dp.toPx()
-            val arcSize = Size(this.size.width - inset * 2, this.size.height - inset * 2)
-            drawArc(track, startAngle, sweep, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            drawArc(primary, startAngle, sweep * level.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            // Pointer dot
-            val r = (this.size.width - inset * 2) / 2f - stroke * 1.9f
-            val a = Math.toRadians((startAngle + sweep * level).toDouble())
-            val c = Offset(this.size.width / 2f, this.size.height / 2f)
-            drawCircle(Color.White.copy(alpha = 0.10f), radius = r + 2.dp.toPx(), center = c)
+            val w = this.size.width
+            val c = Offset(w / 2f, this.size.height / 2f)
+            val outer = w / 2f
+            // Scale ticks
+            val ticks = 21
+            for (i in 0 until ticks) {
+                val f = i / (ticks - 1f)
+                val ang = Math.toRadians((startAngle + sweep * f).toDouble())
+                val lit = f <= level + 0.001f
+                val major = i % 5 == 0
+                val r1 = outer - 2.dp.toPx()
+                val r0 = r1 - (if (major) 9.dp.toPx() else 6.dp.toPx())
+                drawLine(
+                    if (lit) primary else Color.White.copy(alpha = 0.28f),
+                    Offset(c.x + (r0 * cos(ang)).toFloat(), c.y + (r0 * sin(ang)).toFloat()),
+                    Offset(c.x + (r1 * cos(ang)).toFloat(), c.y + (r1 * sin(ang)).toFloat()),
+                    strokeWidth = if (major) 3.dp.toPx() else 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+            // Knob body with ridged grip edge
+            val bodyR = outer - 18.dp.toPx()
+            val grooves = 36
+            for (i in 0 until grooves) {
+                val ang = Math.toRadians((i * 360.0 / grooves) + (level * sweep))
+                drawLine(
+                    Color.Black.copy(alpha = 0.55f),
+                    Offset(c.x + ((bodyR - 5.dp.toPx()) * cos(ang)).toFloat(), c.y + ((bodyR - 5.dp.toPx()) * sin(ang)).toFloat()),
+                    Offset(c.x + (bodyR * cos(ang)).toFloat(), c.y + (bodyR * sin(ang)).toFloat()),
+                    strokeWidth = 2.dp.toPx()
+                )
+            }
             drawCircle(
-                Color.White,
-                radius = 3.dp.toPx(),
-                center = Offset(c.x + (r * cos(a)).toFloat(), c.y + (r * sin(a)).toFloat())
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(Color(0xFF4A4A4F), Color(0xFF1C1C20)),
+                    center = Offset(c.x - bodyR * 0.3f, c.y - bodyR * 0.35f),
+                    radius = bodyR * 1.5f
+                ),
+                radius = bodyR - 3.dp.toPx(), center = c
+            )
+            drawCircle(Color.White.copy(alpha = 0.10f), radius = bodyR - 3.dp.toPx(), center = c, style = Stroke(1.5.dp.toPx()))
+            drawCircle(Color.Black.copy(alpha = 0.35f), radius = bodyR * 0.55f, center = c)
+            // Pointer line
+            val pa = Math.toRadians((startAngle + sweep * level).toDouble())
+            val p0 = bodyR * 0.30f
+            val p1 = bodyR - 10.dp.toPx()
+            drawLine(
+                primary,
+                Offset(c.x + (p0 * cos(pa)).toFloat(), c.y + (p0 * sin(pa)).toFloat()),
+                Offset(c.x + (p1 * cos(pa)).toFloat(), c.y + (p1 * sin(pa)).toFloat()),
+                strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round
             )
         }
         Text(
             text = "${(level * 100).roundToInt()}%",
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             color = OneUITextSecondary,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.SemiBold
         )
     }
 }
@@ -185,23 +222,68 @@ private fun fmtDuration(ms: Long): String {
 private fun fmtSize(bytes: Long): String =
     if (bytes <= 0) "—" else if (bytes >= 1024 * 1024) "%.1f MB".format(bytes / 1048576.0) else "${bytes / 1024} KB"
 
+private data class ItunesMatch(val title: String, val artist: String, val album: String?, val date: String?, val genre: String?)
+
+private fun words(t: String) = t.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().split(" ").filter { it.isNotBlank() }
+
+private fun lookupItunes(title: String, artist: String): ItunesMatch? = try {
+    val q = java.net.URLEncoder.encode("$title $artist", "UTF-8")
+    val conn = java.net.URL("https://itunes.apple.com/search?term=$q&entity=song&limit=8&country=IN").openConnection() as java.net.HttpURLConnection
+    conn.connectTimeout = 6000; conn.readTimeout = 6000
+    val body = conn.inputStream.bufferedReader().use { it.readText() }
+    val arr = org.json.JSONObject(body).optJSONArray("results")
+    val have = (words(title) + words(artist)).toSet()
+    var best: ItunesMatch? = null
+    var bestScore = 0.0
+    if (arr != null) for (i in 0 until arr.length()) {
+        val o = arr.getJSONObject(i)
+        val tw = words(o.optString("trackName")); val aw = words(o.optString("artistName"))
+        if (tw.isEmpty() || aw.isEmpty()) continue
+        val tHit = tw.count { it in have }.toDouble() / tw.size
+        val aHit = aw.count { it in have }.toDouble() / aw.size
+        if (tHit >= 0.99 && aHit >= 0.5 && tHit + aHit > bestScore) {
+            bestScore = tHit + aHit
+            best = ItunesMatch(
+                o.optString("trackName"), o.optString("artistName"),
+                o.optString("collectionName").takeIf { it.isNotBlank() },
+                o.optString("releaseDate").takeIf { it.length >= 10 },
+                o.optString("primaryGenreName").takeIf { it.isNotBlank() }
+            )
+        }
+    }
+    best
+} catch (_: Exception) { null }
+
+private fun prettyDate(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val m = Regex("^(\\d{4})-?(\\d{2})?-?(\\d{2})?").find(raw.trim()) ?: return null
+    val y = m.groupValues[1].toInt()
+    if (y < 1930 || y > java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + 1) return null
+    val mo = m.groupValues[2].toIntOrNull()
+    val d = m.groupValues[3].toIntOrNull()
+    if (mo == null || mo !in 1..12) return y.toString()
+    val names = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
+    return if (d != null && d in 1..31) "$d ${names[mo - 1]} $y" else "${names[mo - 1]} $y"
+}
+
+private val JUNK = setOf("music", "direct stream", "online stream", "unknown", "<unknown>", "online")
+
 private suspend fun loadDetails(context: Context, song: SongEntity): List<DetailRow> = withContext(Dispatchers.IO) {
-    val rows = mutableListOf<DetailRow>()
-    rows += DetailRow("Title", song.title)
-    rows += DetailRow("Artist", song.verifiedArtist ?: song.artist)
-    rows += DetailRow("Album", song.album.ifBlank { "—" })
+    var title = song.title
+    var artist = song.verifiedArtist ?: song.artist
+    var album: String? = song.album
     var year: String? = null
     var bitrate: String? = null
     var mime: String? = null
     var genre: String? = song.genre
     var composer: String? = null
-    var releaseDate: String? = null
+    var tagDate: String? = null
     if (song.sourceType != "ONLINE" || song.isDownloaded) {
         val mmr = MediaMetadataRetriever()
         try {
             mmr.setDataSource(context, Uri.parse(song.contentUri))
             year = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
-            releaseDate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)
+            tagDate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)
             bitrate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()?.let { "${it / 1000} kbps" }
             mime = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
             if (genre.isNullOrBlank()) genre = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
@@ -211,15 +293,39 @@ private suspend fun loadDetails(context: Context, song: SongEntity): List<Detail
             try { mmr.release() } catch (_: Exception) {}
         }
     }
-    rows += DetailRow("Release date", releaseDate?.takeIf { it.isNotBlank() } ?: year?.takeIf { it.isNotBlank() } ?: "—")
-    rows += DetailRow("Genre", genre?.takeIf { it.isNotBlank() } ?: "—")
-    if (!composer.isNullOrBlank()) rows += DetailRow("Composer", composer)
+    // The real catalogue (iTunes) knows the true title / artist / release date
+    val itunes = if (song.artist.startsWith("Live Radio")) null else lookupItunes(title, artist)
+    var date: String? = null
+    if (itunes != null) {
+        date = prettyDate(itunes.date)
+        if (song.sourceType == "ONLINE" && !song.isDownloaded) { title = itunes.title; artist = itunes.artist }
+        if (album.isNullOrBlank() || album!!.lowercase() in JUNK) album = itunes.album
+        if (genre.isNullOrBlank() || genre!!.lowercase() in JUNK) genre = itunes.genre
+    }
+    if (date == null) date = prettyDate(tagDate) ?: prettyDate(year)
+
+    val cleanArtist = artist.split(",", "&", " feat. ", " ft. ", " x ")
+        .map { it.trim() }.filter { it.isNotBlank() }
+        .distinctBy { it.lowercase() }.joinToString(", ")
+    val cleanAlbum = album?.substringBefore(" |")?.trim()?.takeIf { it.isNotBlank() && it.lowercase() !in JUNK }
+    val cleanGenre = genre?.takeIf { it.isNotBlank() && it.lowercase() !in JUNK && !it.startsWith("Radio") }
+
+    val rows = mutableListOf<DetailRow>()
+    rows += DetailRow("Title", title)
+    rows += DetailRow("Artist", cleanArtist.ifBlank { artist })
+    cleanAlbum?.let { rows += DetailRow("Album", it) }
+    date?.let { rows += DetailRow("Released", it) }
+    cleanGenre?.let { rows += DetailRow("Genre", it) }
+    composer?.takeIf { it.isNotBlank() }?.let { rows += DetailRow("Composer", it) }
     rows += DetailRow("Duration", fmtDuration(song.durationMs))
-    rows += DetailRow("Language", song.languageScript.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() })
-    rows += DetailRow("Mood", song.moodProfile.lowercase().replaceFirstChar { it.uppercase() })
+    rows += DetailRow("Language", when (song.languageScript.uppercase()) {
+        "ENGLISH_OTHER", "ENGLISH" -> "English"
+        "HINDI_MARATHI" -> "Hindi"
+        else -> song.languageScript.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+    })
     rows += DetailRow("Source", if (song.sourceType == "ONLINE") (if (song.isDownloaded) "Downloaded" else "Streaming") else "On this phone")
-    rows += DetailRow("Format", mime?.substringAfter('/')?.uppercase() ?: "—")
-    rows += DetailRow("Bitrate", bitrate ?: "—")
+    mime?.let { rows += DetailRow("Format", it.substringAfter('/').uppercase()) }
+    bitrate?.let { rows += DetailRow("Bitrate", it) }
     if (song.size > 0) rows += DetailRow("File size", fmtSize(song.size))
     if (song.dateAdded > 0) {
         val ms = if (song.dateAdded < 10_000_000_000L) song.dateAdded * 1000 else song.dateAdded

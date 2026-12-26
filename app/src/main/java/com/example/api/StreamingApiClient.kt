@@ -103,7 +103,7 @@ object StreamingApiClient {
             searchExtractor.fetchPage()
 
             val items = mutableListOf<org.schabi.newpipe.extractor.InfoItem>()
-            var page = searchExtractor.initialPage
+            var page: org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage<org.schabi.newpipe.extractor.InfoItem>? = searchExtractor.initialPage
             items.addAll(page?.items ?: emptyList())
             var extra = 0
             while (extra < 4 && page != null && page.hasNextPage()) {

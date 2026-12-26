@@ -74,6 +74,7 @@ import com.example.ui.theme.OneUITextPrimary
 import com.example.ui.theme.OneUITextSecondary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /**
@@ -140,7 +141,7 @@ fun OnlineExploreScreen(
         val names = listOf("Arjan Dhillon", "Sidhu Moose Wala", "Diljit Dosanjh", "Karan Aujla", "AP Dhillon", "Shubh",
             "Arijit Singh", "Yo Yo Honey Singh", "Badshah", "Atif Aslam", "Shreya Ghoshal", "Jubin Nautiyal", "Neha Kakkar", "Guru Randhawa")
         val found = kotlinx.coroutines.coroutineScope {
-            names.map { n -> kotlinx.coroutines.async { com.example.api.ExploreSearch.artist(n) } }.map { it.await() }
+            names.map { n -> async { com.example.api.ExploreSearch.artist(n) } }.map { it.await() }
         }
         homeArtists.value = found.filterNotNull()
     }

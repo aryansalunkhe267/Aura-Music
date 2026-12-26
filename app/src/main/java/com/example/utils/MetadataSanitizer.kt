@@ -19,7 +19,7 @@ fun cleanMetadataString(raw: String): String {
 }
 
 /**
- * Metadata sanitizer and canonical consolidator for Pulse Music.
+ * Metadata sanitizer and canonical consolidator for Solace Music.
  * Normalizes artist names and albums so duplicate artist folders and split albums
  * merge into single canonical entities while preserving clean display metadata.
  */

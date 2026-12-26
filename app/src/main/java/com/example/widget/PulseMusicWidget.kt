@@ -110,7 +110,7 @@ class PulseMusicWidget : GlanceAppWidget() {
             // Prefs always hold the latest state written by notifyWidgetUpdate (incl. optimistic taps)
             val isPlaying = prefs.getBoolean(KEY_IS_PLAYING, false)
 
-            val title = song?.title ?: prefs.getString(KEY_TITLE, null) ?: "Pulse Music"
+            val title = song?.title ?: prefs.getString(KEY_TITLE, null) ?: "Solace Music"
             val artist = song?.artist ?: prefs.getString(KEY_ARTIST, null) ?: "Tap to play your library"
             val artUri = song?.coverArtUrl ?: song?.albumArtUri ?: prefs.getString(KEY_ART_URI, null)
 
@@ -162,7 +162,7 @@ class PulseMusicWidget : GlanceAppWidget() {
                         } else {
                             Image(
                                 provider = ImageProvider(R.drawable.ic_launcher_foreground),
-                                contentDescription = "Pulse Music Icon",
+                                contentDescription = "Solace Music Icon",
                                 modifier = GlanceModifier.size(42.dp)
                             )
                         }

@@ -111,7 +111,7 @@ class PulseMusicApp : Application() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = "Pulse Music Playback"
+            val name = "Solace Music Playback"
             val descriptionText = "Persistent background media playback controls"
             val importance = NotificationManager.IMPORTANCE_LOW
             val channel = NotificationChannel(PLAYBACK_CHANNEL_ID, name, importance).apply {

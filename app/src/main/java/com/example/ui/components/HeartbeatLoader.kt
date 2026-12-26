@@ -9,73 +9,57 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.sin
 
-/** A theme-coloured ECG heartbeat line that traces across while something is loading. */
+/**
+ * Solace sound-wave loader: a row of rounded bars that dance like an equaliser, painted in the
+ * logo's teal -> blue -> purple gradient. (Name kept so existing call sites keep working.)
+ */
 @Composable
 fun HeartbeatLoader(
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
-    width: Dp = 84.dp,
-    height: Dp = 28.dp
+    color: Color = Color.Unspecified,
+    width: Dp = 96.dp,
+    height: Dp = 40.dp
 ) {
-    val transition = rememberInfiniteTransition(label = "heartbeat")
-    val progress by transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "wave")
+    val t by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart),
-        label = "heartbeatProgress"
+        animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart),
+        label = "waveT"
     )
-
+    val brush = Brush.horizontalGradient(
+        listOf(Color(0xFF4DD0C1), Color(0xFF5B9BD5), Color(0xFFB65FB0))
+    )
     Canvas(modifier = modifier.width(width).height(height)) {
-        val w = size.width
-        val h = size.height
-        val mid = h / 2f
-        // One heartbeat: flat, small bump, sharp spike up, deep dip, back to flat
-        val pts = listOf(
-            0.00f to 0f, 0.28f to 0f, 0.34f to -0.14f, 0.40f to 0f,
-            0.46f to 0f, 0.50f to 0.18f, 0.55f to -0.48f, 0.60f to 0.40f, 0.65f to 0f,
-            0.74f to 0f, 0.80f to -0.10f, 0.86f to 0f, 1.00f to 0f
-        )
-        val path = Path().apply {
-            pts.forEachIndexed { i, (x, y) ->
-                val px = x * w
-                val py = mid + y * h
-                if (i == 0) moveTo(px, py) else lineTo(px, py)
-            }
+        val bars = 13
+        val gap = size.width / bars
+        val barW = gap * 0.52f
+        for (i in 0 until bars) {
+            // envelope: taller in the middle like the logo, plus two travelling sine phases
+            val env = 0.35f + 0.65f * sin(PI * (i + 0.5) / bars).toFloat()
+            val wave = 0.5f + 0.5f * sin(2 * PI * (t * 1f + i * 0.11)).toFloat()
+            val wave2 = 0.5f + 0.5f * sin(2 * PI * (t * 2f - i * 0.19)).toFloat()
+            val h = size.height * (0.16f + 0.84f * env * (0.6f * wave + 0.4f * wave2)).coerceIn(0.12f, 1f)
+            val x = i * gap + (gap - barW) / 2f
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset(x, (size.height - h) / 2f),
+                size = Size(barW, h),
+                cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+            )
         }
-        val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        // faint full trace
-        drawPath(path, color.copy(alpha = 0.18f), style = stroke)
-        // bright part that follows the moving head
-        val head = progress * w
-        val tail = (head - w * 0.38f).coerceAtLeast(0f)
-        clipRect(left = tail, top = 0f, right = head, bottom = h) {
-            drawPath(path, color, style = stroke)
-        }
-        drawCircle(color, radius = 3.dp.toPx(), center = Offset(head, run {
-            // y of the path at the head position (linear interpolation)
-            val nx = (head / w).coerceIn(0f, 1f)
-            var y = 0f
-            for (i in 1 until pts.size) {
-                if (nx <= pts[i].first) {
-                    val (x0, y0) = pts[i - 1]; val (x1, y1) = pts[i]
-                    y = y0 + (y1 - y0) * ((nx - x0) / (x1 - x0).coerceAtLeast(0.0001f)); break
-                }
-            }
-            mid + y * h
-        }))
     }
 }

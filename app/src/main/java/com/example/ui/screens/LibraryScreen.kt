@@ -362,7 +362,7 @@ fun LibraryScreen(
                 ) {
                     Column {
                         Text(
-                            text = "Pulse Music",
+                            text = "Solace Music",
                             fontSize = 26.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = OneUITextPrimary

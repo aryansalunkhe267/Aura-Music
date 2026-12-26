@@ -93,7 +93,7 @@ object JioSaavnApiClient {
         .create(JioSaavnApi::class.java)
 
     /**
-     * Converts a JioSaavn API song item into a clean Pulse Music SongEntity.
+     * Converts a JioSaavn API song item into a clean Solace Music SongEntity.
      * Selects the highest available 320kbps audio stream and 500x500 album art.
      */
     fun mapToSongEntity(item: JioSaavnSongItem): SongEntity {

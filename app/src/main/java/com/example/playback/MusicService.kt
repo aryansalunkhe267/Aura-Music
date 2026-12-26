@@ -222,7 +222,7 @@ class MusicService : MediaSessionService() {
     }
 
     private fun buildNotification(song: SongEntity?, isPlaying: Boolean): Notification {
-        val title = song?.title ?: "Pulse Music"
+        val title = song?.title ?: "Solace Music"
         val artist = song?.artist ?: "Offline High-Fidelity Audio"
 
         val openAppIntent = PendingIntent.getActivity(
@@ -262,7 +262,7 @@ class MusicService : MediaSessionService() {
         }
 
         val builder = NotificationCompat.Builder(this, PulseMusicApp.PLAYBACK_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
             .setContentText(artist)
             .setSubText(song?.languageScript?.replace("_", " ") ?: "PULSE")

@@ -1,7 +1,7 @@
 package com.example.data
 
 /**
- * Curated catalog of online audio streams and featured rails for Pulse Music
+ * Curated catalog of online audio streams and featured rails for Solace Music
  * spanning Punjabi, Hindi/Bollywood, Marathi, and Lo-Fi Indie genres.
  */
 object OnlineMusicCatalog {

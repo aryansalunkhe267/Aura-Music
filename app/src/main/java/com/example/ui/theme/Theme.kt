@@ -8,7 +8,7 @@ import com.example.data.AppThemePreset
 
 @Composable
 fun PulseMusicTheme(
-    preset: AppThemePreset = AppThemePreset.RADIOACTIVE_GREEN,
+    preset: AppThemePreset = AppThemePreset.APPLE_MUSIC,
     content: @Composable () -> Unit
 ) {
     val colorScheme = darkColorScheme(
@@ -38,5 +38,5 @@ fun PulseMusicTheme(
 fun MyApplicationTheme(
     content: @Composable () -> Unit
 ) {
-    PulseMusicTheme(preset = AppThemePreset.RADIOACTIVE_GREEN, content = content)
+    PulseMusicTheme(preset = AppThemePreset.APPLE_MUSIC, content = content)
 }

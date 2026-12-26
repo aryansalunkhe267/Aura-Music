@@ -20,7 +20,7 @@ import java.io.File
 val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "pulse_music_user_prefs")
 
 /**
- * High-contrast, premium color schemes required by Pulse Music.
+ * High-contrast, premium color schemes required by Solace Music.
  */
 enum class AppThemePreset(
     val displayName: String,
@@ -31,6 +31,15 @@ enum class AppThemePreset(
     val secondaryAccentHex: Long,
     val textColorHex: Long
 ) {
+    APPLE_MUSIC(
+        "Apple Music (Red)",
+        0xFF000000,
+        0xFF1C1C1E,
+        0xFF2C2C2E,
+        0xFFFA2D48, // Apple Music red-pink
+        0xFFFF6482,
+        0xFFFFFFFF
+    ),
     RADIOACTIVE_GREEN(
         "Radioactive / Neon Green",
         0xFF000000, // Pure OLED #000000
@@ -68,7 +77,7 @@ enum class AppThemePreset(
         0xFFFFFFFF
     ),
     SPOTIFY_OLED(
-        "Pulse Classic OLED",
+        "Spotify Green (OLED)",
         0xFF000000,
         0xFF121212,
         0xFF1E1E1E,
@@ -129,9 +138,9 @@ class SettingsManager(private val context: Context) {
     // Personalization & Themes (Persisted via DataStore)
     private val _themePreset = MutableStateFlow(
         try {
-            AppThemePreset.valueOf(prefs.getString("theme_preset", AppThemePreset.RADIOACTIVE_GREEN.name)!!)
+            AppThemePreset.valueOf(prefs.getString("theme_preset", AppThemePreset.APPLE_MUSIC.name)!!)
         } catch (_: Exception) {
-            AppThemePreset.RADIOACTIVE_GREEN
+            AppThemePreset.APPLE_MUSIC
         }
     )
     val themePreset: StateFlow<AppThemePreset> = _themePreset.asStateFlow()
@@ -182,6 +191,11 @@ class SettingsManager(private val context: Context) {
                     try {
                         _themePreset.value = AppThemePreset.valueOf(name)
                     } catch (_: Exception) {}
+                }
+                // One-time switch of everybody to the new Apple Music style default
+                if (!prefs.getBoolean("theme_v3_apple", false)) {
+                    prefs.edit().putBoolean("theme_v3_apple", true).apply()
+                    setThemePreset(AppThemePreset.APPLE_MUSIC)
                 }
                 dataStorePrefs[KEY_WALLPAPER_URI]?.let { uri ->
                     _customWallpaperUri.value = if (uri.isBlank()) null else uri

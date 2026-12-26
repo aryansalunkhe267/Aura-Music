@@ -242,7 +242,7 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Choose any photo from Samsung Gallery. Pulse Music applies a 24dp Gaussian blur and 40%-60% dark scrim overlay to maintain crisp UI contrast.",
+                        text = "Choose any photo from Samsung Gallery. Solace Music applies a 24dp Gaussian blur and 40%-60% dark scrim overlay to maintain crisp UI contrast.",
                         fontSize = 13.sp,
                         color = OneUITextSecondary
                     )

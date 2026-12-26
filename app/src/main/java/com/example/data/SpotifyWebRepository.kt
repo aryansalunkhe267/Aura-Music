@@ -166,7 +166,7 @@ class SpotifyWebRepository(
     }
 
     /**
-     * Maps Spotify track to Pulse Music SongEntity.
+     * Maps Spotify track to Solace Music SongEntity.
      * Generates a stable unique ID based on Spotify Track ID.
      */
     private fun mapSpotifyTrackToSongEntity(track: SpotifyTrackObject): SongEntity {

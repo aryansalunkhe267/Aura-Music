@@ -189,7 +189,7 @@ fun ServerSettingsScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Pulse Music uses native in-app extraction via NewPipeExtractor (v0.26.5). External Piped and Invidious proxy dependencies have been dropped. Audio streams and synchronized captions resolve natively on your device without middleman server bottlenecks.",
+                    text = "Solace Music uses native in-app extraction via NewPipeExtractor (v0.26.5). External Piped and Invidious proxy dependencies have been dropped. Audio streams and synchronized captions resolve natively on your device without middleman server bottlenecks.",
                     fontSize = 13.sp,
                     color = OneUITextSecondary,
                     lineHeight = 18.sp

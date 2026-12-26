@@ -133,6 +133,26 @@ fun OnlineExploreScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
+    var openArtist by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
+    var searchArtistCard by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
+    val homeArtists = remember { mutableStateOf<List<com.example.api.ArtistInfo>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        val names = listOf("Arjan Dhillon", "Sidhu Moose Wala", "Diljit Dosanjh", "Karan Aujla", "AP Dhillon", "Shubh",
+            "Arijit Singh", "Yo Yo Honey Singh", "Badshah", "Atif Aslam", "Shreya Ghoshal", "Jubin Nautiyal", "Neha Kakkar", "Guru Randhawa")
+        val found = kotlinx.coroutines.coroutineScope {
+            names.map { n -> kotlinx.coroutines.async { com.example.api.ExploreSearch.artist(n) } }.map { it.await() }
+        }
+        homeArtists.value = found.filterNotNull()
+    }
+    LaunchedEffect(searchQuery) {
+        searchArtistCard = null
+        val q = searchQuery.trim()
+        if (q.length >= 3) {
+            delay(500)
+            searchArtistCard = com.example.api.ExploreSearch.artist(q)
+        }
+    }
+
     var isSearchingOnline by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<SongEntity>>(emptyList()) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
@@ -209,7 +229,7 @@ fun OnlineExploreScreen(
             var foundItems = emptyList<SongEntity>()
             try {
                 // 1. Direct native in-app search via NewPipeExtractor
-                val directResults = StreamingApiClient.searchSongs(q)
+                val directResults = com.example.api.ExploreSearch.songs(q)
                 if (directResults.isNotEmpty()) {
                     foundItems = directResults
                 }
@@ -231,8 +251,9 @@ fun OnlineExploreScreen(
         }
     }
 
+    Box(modifier = modifier.fillMaxSize().background(OneUIDarkBackground)) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(OneUIDarkBackground)
     ) {
@@ -356,6 +377,9 @@ fun OnlineExploreScreen(
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
                     }
+                    searchArtistCard?.let { a ->
+                        item { ArtistRowCard(a) { openArtist = a } }
+                    }
                     items(searchResults, key = { it.id }) { song ->
                         OnlineTrackRowItem(
                             song = song,
@@ -374,6 +398,20 @@ fun OnlineExploreScreen(
                 contentPadding = PaddingValues(bottom = 150.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                if (homeArtists.value.isNotEmpty()) {
+                    item {
+                        ExploreRailHeader(title = "Artists", subtitle = "Tap an artist for all their songs")
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            items(homeArtists.value, key = { "artist_${it.name}" }) { a ->
+                                ArtistCircle(a) { openArtist = a }
+                            }
+                        }
+                    }
+                }
                 // Spotify Zero-Config Sync Banner Card
                 // Rail 1: ✨ Made For You (Dynamic Personalization)
                 if (madeForYouTracks.isNotEmpty()) {
@@ -571,6 +609,18 @@ fun OnlineExploreScreen(
                 }
             }
         }
+    }
+    openArtist?.let { a ->
+        com.example.ui.screens.ArtistPage(
+            name = a.name,
+            imageUrl = a.imageUrl,
+            currentPlayingSongId = currentPlayingSongId,
+            downloadProgressMap = downloadProgressMap,
+            onBack = { openArtist = null },
+            onPlayTrack = onPlayTrack,
+            onDownloadTrack = onDownloadTrack
+        )
+    }
     }
 }
 
@@ -843,7 +893,7 @@ private fun FeaturedPlaylistCard(
  * Single search result row item in online search view.
  */
 @Composable
-private fun OnlineTrackRowItem(
+internal fun OnlineTrackRowItem(
     song: SongEntity,
     isCurrentPlaying: Boolean,
     downloadProgress: Int?,
@@ -925,6 +975,56 @@ private fun OnlineTrackRowItem(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ArtistCircle(artist: com.example.api.ArtistInfo, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.width(96.dp).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(88.dp).clip(CircleShape).background(OneUICardElevated),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!artist.imageUrl.isNullOrBlank()) {
+                coil.compose.AsyncImage(
+                    model = artist.imageUrl, contentDescription = artist.name,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Text(artist.name.take(1), fontSize = 30.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            artist.name, fontSize = 12.sp, color = OneUITextPrimary, fontWeight = FontWeight.Medium,
+            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun ArtistRowCard(artist: com.example.api.ArtistInfo, onClick: () -> Unit) {
+    Surface(shape = RoundedCornerShape(14.dp), color = OneUICardElevated, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0xFF2A2A2E)), contentAlignment = Alignment.Center) {
+                if (!artist.imageUrl.isNullOrBlank()) {
+                    coil.compose.AsyncImage(
+                        model = artist.imageUrl, contentDescription = artist.name,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(artist.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary)
+                Text("Artist", fontSize = 12.sp, color = OneUITextSecondary)
             }
         }
     }

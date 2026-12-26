@@ -24,6 +24,13 @@ interface JioSaavnApi {
         @Query("languages") languages: String = "punjabi,hindi,marathi"
     ): retrofit2.Response<JioSaavnSearchResponse>
 
+    @GET("api/search/artists")
+    suspend fun searchArtists(
+        @Query("query") query: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 5
+    ): retrofit2.Response<JioSaavnArtistSearchResponse>
+
     @GET("api/search/playlists")
     suspend fun searchPlaylists(
         @Query("query") query: String,

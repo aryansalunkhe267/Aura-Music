@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -241,7 +242,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Peek height calculates space for MiniPlayerBar (74.dp) + NavigationBar (64.dp)
-                val peekHeight = if (currentSong != null) 138.dp else 64.dp
+                val peekHeight = if (currentSong != null) 154.dp else 80.dp
 
                 BottomSheetScaffold(
                     scaffoldState = scaffoldState,
@@ -326,95 +327,31 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
 
-                                    // Main Dual-Mode Bottom Navigation Bar (Local Library vs Online Explore)
-                                    NavigationBar(
-                                        containerColor = OneUIDarkBackground,
-                                        contentColor = MaterialTheme.colorScheme.primary,
-                                        tonalElevation = 8.dp,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("main_bottom_nav_bar")
-                                    ) {
-                                        NavigationBarItem(
-                                            selected = currentNavTab == MainNavTab.LOCAL_LIBRARY && !showSettingsScreen,
-                                            onClick = {
-                                                currentNavTab = MainNavTab.LOCAL_LIBRARY
-                                                showSettingsScreen = false
-                                            },
-                                            icon = {
-                                                Icon(Icons.Default.LibraryMusic, contentDescription = "Library")
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = "Library",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                                unselectedIconColor = OneUITextSecondary,
-                                                unselectedTextColor = OneUITextSecondary
-                                            ),
-                                            modifier = Modifier.testTag("tab_local_library")
-                                        )
-
-                                        NavigationBarItem(
-                                            selected = currentNavTab == MainNavTab.ONLINE_EXPLORE && !showSettingsScreen && activePlaylistId == null,
-                                            onClick = {
-                                                currentNavTab = MainNavTab.ONLINE_EXPLORE
-                                                showSettingsScreen = false
-                                                activePlaylistId = null
-                                            },
-                                            icon = {
-                                                Icon(Icons.Default.Explore, contentDescription = "Explore")
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = "Explore",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                                unselectedIconColor = OneUITextSecondary,
-                                                unselectedTextColor = OneUITextSecondary
-                                            ),
-                                            modifier = Modifier.testTag("tab_online_explore")
-                                        )
-
-                                        NavigationBarItem(
-                                            selected = currentNavTab == MainNavTab.RADIO && !showSettingsScreen && activePlaylistId == null,
-                                            onClick = {
-                                                currentNavTab = MainNavTab.RADIO
-                                                showSettingsScreen = false
-                                                activePlaylistId = null
-                                            },
-                                            icon = {
-                                                Icon(Icons.Default.Radio, contentDescription = "Radio")
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = "Radio",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                                unselectedIconColor = OneUITextSecondary,
-                                                unselectedTextColor = OneUITextSecondary
-                                            ),
-                                            modifier = Modifier.testTag("tab_radio")
-                                        )
-                                    }
+                                    // Floating bottom bar (Apple Music / Spotify style)
+                                    com.example.ui.components.FloatingNavBar(
+                                        items = listOf(
+                                            com.example.ui.components.NavItem("Home", Icons.Default.Home, "tab_online_explore"),
+                                            com.example.ui.components.NavItem("Library", Icons.Default.LibraryMusic, "tab_local_library"),
+                                            com.example.ui.components.NavItem("Radio", Icons.Default.Radio, "tab_radio")
+                                        ),
+                                        selectedIndex = when {
+                                            showSettingsScreen -> -1
+                                            currentNavTab == MainNavTab.ONLINE_EXPLORE && activePlaylistId == null -> 0
+                                            currentNavTab == MainNavTab.LOCAL_LIBRARY -> 1
+                                            currentNavTab == MainNavTab.RADIO && activePlaylistId == null -> 2
+                                            else -> -1
+                                        },
+                                        onSelect = { idx ->
+                                            showSettingsScreen = false
+                                            activePlaylistId = null
+                                            currentNavTab = when (idx) {
+                                                0 -> MainNavTab.ONLINE_EXPLORE
+                                                1 -> MainNavTab.LOCAL_LIBRARY
+                                                else -> MainNavTab.RADIO
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("main_bottom_nav_bar")
+                                    )
                                 }
                             }
                         }

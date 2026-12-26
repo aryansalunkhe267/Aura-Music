@@ -102,7 +102,15 @@ object StreamingApiClient {
             val searchExtractor = ServiceList.YouTube.getSearchExtractor(sanitizedQuery)
             searchExtractor.fetchPage()
 
-            val items = searchExtractor.initialPage?.items ?: emptyList()
+            val items = mutableListOf<org.schabi.newpipe.extractor.InfoItem>()
+            var page = searchExtractor.initialPage
+            items.addAll(page?.items ?: emptyList())
+            var extra = 0
+            while (extra < 4 && page != null && page.hasNextPage()) {
+                page = try { searchExtractor.getPage(page.nextPage) } catch (e: Exception) { null }
+                if (page != null) items.addAll(page.items)
+                extra++
+            }
             for (item in items) {
                 if (item is StreamInfoItem) {
                     val durSec = if (item.duration > 0) item.duration else 180L

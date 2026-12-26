@@ -117,13 +117,15 @@ fun RadioScreen(
                 query = query,
                 country = countryParam,
                 language = langParam,
-                limit = 50
+                limit = 150
             )
             // Nothing with that name? Try it as a genre / tag (e.g. "punjabi", "bollywood", "90s")
             if (found.isEmpty() && query.isNotBlank()) {
-                found = RadioApiClient.searchStations(tag = query, country = countryParam, language = langParam, limit = 50)
+                found = RadioApiClient.searchStations(tag = query, country = countryParam, language = langParam, limit = 150)
             }
-            stations = found
+            val q = query.trim().lowercase()
+            val mine = loadCustomStations(context).filter { q.isBlank() || it.name.lowercase().contains(q) }
+            stations = mine + found.filter { f -> mine.none { it.streamUrl == f.streamUrl } }
             isLoading = false
         }
     }
@@ -574,6 +576,7 @@ fun RadioScreen(
                                         codec = "Stream",
                                         bitrate = 128
                                     )
+                                    saveCustomStation(context, customItem)
                                     stations = listOf(customItem) + stations
                                     PlaybackManager.playRadioStation(customItem)
                                     Toast.makeText(context, "Streaming: ${customItem.name}", Toast.LENGTH_SHORT).show()
@@ -596,4 +599,27 @@ fun RadioScreen(
         }
     }
 }
+}
+
+
+private const val CUSTOM_PREFS = "pulse_custom_radio"
+
+private fun loadCustomStations(context: android.content.Context): List<RadioStationItem> = try {
+    val arr = org.json.JSONArray(context.getSharedPreferences(CUSTOM_PREFS, android.content.Context.MODE_PRIVATE).getString("list", "[]"))
+    (0 until arr.length()).map {
+        val o = arr.getJSONObject(it)
+        RadioStationItem(
+            id = o.getString("id"), name = o.getString("name"), streamUrl = o.getString("url"),
+            country = "My station", language = "Internet", codec = "Stream", bitrate = 128
+        )
+    }
+} catch (e: Exception) { emptyList() }
+
+private fun saveCustomStation(context: android.content.Context, item: RadioStationItem) {
+    try {
+        val prefs = context.getSharedPreferences(CUSTOM_PREFS, android.content.Context.MODE_PRIVATE)
+        val arr = org.json.JSONArray(prefs.getString("list", "[]"))
+        arr.put(org.json.JSONObject().put("id", item.id).put("name", item.name).put("url", item.streamUrl))
+        prefs.edit().putString("list", arr.toString()).apply()
+    } catch (_: Exception) {}
 }

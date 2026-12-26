@@ -89,3 +89,14 @@ data class JioSaavnPlaylistItem(
     @Json(name = "songCount") val songCount: String? = null,
     @Json(name = "firstname") val firstname: String? = null
 )
+
+@JsonClass(generateAdapter = true)
+data class JioSaavnArtistSearchResponse(
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "data") val data: JioSaavnArtistSearchData? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class JioSaavnArtistSearchData(
+    @Json(name = "results") val results: List<JioSaavnArtistItem>? = emptyList()
+)

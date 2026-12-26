@@ -149,6 +149,15 @@ object PlaybackManager {
     fun attachPlayer(player: ExoPlayer) {
         exoPlayer = player
 
+        // Keep the home-screen widget in sync with EVERY song / play-state change (title, art, play/pause)
+        mainScope.launch {
+            kotlinx.coroutines.flow.combine(_currentSong, _isPlaying) { song, playing -> Pair(song?.id, playing) }
+                .collect {
+                    delay(120)
+                    PulseMusicWidget.notifyWidgetUpdate(appContext, isPlayingOverride = player.playWhenReady || _isPlaying.value)
+                }
+        }
+
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlayingNow: Boolean) {
                 if (resolvingStream && !isPlayingNow) return
@@ -330,6 +339,39 @@ object PlaybackManager {
     }
 
     fun playRadioStation(station: com.example.api.RadioStationItem) {
+        mainScope.launch {
+            // Many stations are .pls / .m3u playlist links: find the real stream address inside first
+            val resolved = withContext(Dispatchers.IO) { resolveRadioUrl(station.streamUrl) }
+            playRadioResolved(station.copy(streamUrl = resolved))
+        }
+    }
+
+    private fun resolveRadioUrl(url: String): String {
+        return try {
+            val lower = url.substringBefore('?').lowercase()
+            val looksPlaylist = lower.endsWith(".pls") || (lower.endsWith(".m3u") && !lower.endsWith(".m3u8")) || lower.endsWith(".asx")
+            val client = okhttp3.OkHttpClient.Builder()
+                .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                .followRedirects(true).followSslRedirects(true).build()
+            val req = okhttp3.Request.Builder().url(url).header("User-Agent", "PulseMusic/2.0 (Android)").build()
+            client.newCall(req).execute().use { resp ->
+                val ctype = resp.header("Content-Type")?.lowercase() ?: ""
+                val isPlaylist = looksPlaylist || ctype.contains("mpegurl") && !ctype.contains("apple") || ctype.contains("scpls") || ctype.contains("x-scpls")
+                if (!resp.isSuccessful || !isPlaylist) return url
+                val text = resp.body?.source()?.let { src -> src.request(16 * 1024); src.buffer.snapshot().utf8() } ?: return url
+                val line = text.lines().map { it.trim() }.firstOrNull {
+                    (it.startsWith("http://", true) || it.startsWith("https://", true)) ||
+                        it.startsWith("File1=", true)
+                }?.removePrefix("File1=")?.removePrefix("file1=")?.trim()
+                line?.takeIf { it.startsWith("http", true) } ?: url
+            }
+        } catch (e: Exception) {
+            url
+        }
+    }
+
+    private fun playRadioResolved(station: com.example.api.RadioStationItem) {
         val radioSong = SongEntity(
             id = 8_000_000L + (station.id.hashCode().toLong() and 0x7FFFFFFF),
             title = station.name,

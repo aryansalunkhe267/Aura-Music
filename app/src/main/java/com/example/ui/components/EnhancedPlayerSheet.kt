@@ -762,7 +762,7 @@ private fun NowPlayingTabContent(
                 elevation = CardDefaults.cardElevation(defaultElevation = 14.dp),
                 colors = CardDefaults.cardColors(containerColor = OneUICardElevated),
                 modifier = Modifier
-                    .fillMaxWidth(if (isRadio) 0.62f else 0.60f)
+                    .fillMaxWidth(0.82f)
                     .aspectRatio(1f)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -868,8 +868,6 @@ private fun NowPlayingTabContent(
                     )
                 }
             }
-            Spacer(Modifier.height(if (isRadio) 4.dp else 10.dp))
-            VolumeKnob(size = 132.dp)
             }
 
             Spacer(modifier = Modifier.height(10.dp))

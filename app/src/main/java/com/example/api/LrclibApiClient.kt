@@ -41,82 +41,67 @@ object LrclibApiClient {
 
         if (cleanTitle.isBlank()) return@withContext null
 
-        // 1. Direct get endpoint with artist_name and track_name
-        try {
-            val encodedTitle = Uri.encode(cleanTitle)
-            val encodedArtist = Uri.encode(cleanArtist)
-            var url = "$BASE_URL/get?artist_name=$encodedArtist&track_name=$encodedTitle"
+        // Which script should the lyrics be in? Hindi -> Devanagari, Punjabi -> Gurmukhi (like Apple Music)
+        val lang = try {
+            com.example.engine.SongClassifier.classify(title, cleanArtist, "", "", null).language
+        } catch (e: Exception) { null }
+        val wantDevanagari = lang == com.example.engine.SongClassifier.Language.HINDI ||
+            lang == com.example.engine.SongClassifier.Language.MARATHI
+        val wantGurmukhi = lang == com.example.engine.SongClassifier.Language.PUNJABI
+
+        fun scriptScore(text: String): Int {
+            val sample = text.take(600)
+            val letters = sample.count { it.isLetter() }.coerceAtLeast(1)
+            val dev = sample.count { it.code in 0x0900..0x097F }
+            val gur = sample.count { it.code in 0x0A00..0x0A7F }
+            val arabic = sample.count { it.code in 0x0600..0x06FF }
+            return when {
+                wantDevanagari -> (dev * 100 / letters) - (arabic * 100 / letters) / 2
+                wantGurmukhi -> (gur * 100 / letters) - (arabic * 100 / letters) / 2
+                else -> 0
+            }
+        }
+
+        val candidates = mutableListOf<LrcResult>()
+        val headers = "PulseMusic/2.0 (Android; OpenSource Music Player)"
+        fun readArray(url: String): JSONArray? = try {
+            httpClient.newCall(Request.Builder().url(url).header("User-Agent", headers).build()).execute().use { r ->
+                if (r.isSuccessful) r.body?.string()?.takeIf { it.isNotBlank() }?.let { JSONArray(it) } else null
+            }
+        } catch (e: Exception) { null }
+
+        fun add(o: JSONObject) {
+            val synced = o.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
+            val plain = o.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
+            if (synced == null && plain == null) return
             if (durationSeconds != null && durationSeconds > 10) {
-                url += "&duration=$durationSeconds"
+                val d = o.optDouble("duration", 0.0)
+                if (d > 0 && kotlin.math.abs(d - durationSeconds) > 8) return // different version of the song
             }
-
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "PulseMusic/2.0 (Android; OpenSource Music Player)")
-                .build()
-
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val body = response.body?.string()
-                    if (!body.isNullOrBlank()) {
-                        val json = JSONObject(body)
-                        val synced = json.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
-                        val plain = json.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
-                        if (synced != null || plain != null) {
-                            Log.i(TAG, "LRCLIB direct match found for '$cleanTitle' by '$cleanArtist'")
-                            return@withContext LrcResult(
-                                syncedLyrics = synced,
-                                plainLyrics = plain,
-                                trackName = json.optString("trackName"),
-                                artistName = json.optString("artistName")
-                            )
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.d(TAG, "Direct get failed for '$cleanTitle': ${e.message}")
+            candidates += LrcResult(synced, plain, o.optString("trackName"), o.optString("artistName"))
         }
 
-        // 2. Search endpoint fallback: /api/search?q=...
+        // 1. Exact lookup
         try {
-            val query = if (cleanArtist.isNotBlank() && !cleanArtist.equals("Unknown Artist", ignoreCase = true)) {
-                "$cleanTitle $cleanArtist"
-            } else {
-                cleanTitle
+            var url = "$BASE_URL/get?artist_name=${Uri.encode(cleanArtist)}&track_name=${Uri.encode(cleanTitle)}"
+            if (durationSeconds != null && durationSeconds > 10) url += "&duration=$durationSeconds"
+            httpClient.newCall(Request.Builder().url(url).header("User-Agent", headers).build()).execute().use { r ->
+                if (r.isSuccessful) r.body?.string()?.takeIf { it.isNotBlank() }?.let { add(JSONObject(it)) }
             }
+        } catch (e: Exception) { Log.d(TAG, "Direct get failed: ${e.message}") }
 
-            val searchUrl = "$BASE_URL/search?q=${Uri.encode(query)}"
-            val searchRequest = Request.Builder()
-                .url(searchUrl)
-                .header("User-Agent", "PulseMusic/2.0 (Android; OpenSource Music Player)")
-                .build()
-
-            httpClient.newCall(searchRequest).execute().use { response ->
-                if (response.isSuccessful) {
-                    val body = response.body?.string()
-                    if (!body.isNullOrBlank()) {
-                        val array = JSONArray(body)
-                        for (i in 0 until array.length()) {
-                            val item = array.getJSONObject(i)
-                            val synced = item.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" }
-                            val plain = item.optString("plainLyrics").takeIf { it.isNotBlank() && it != "null" }
-                            if (synced != null) {
-                                Log.i(TAG, "LRCLIB search match found for '$query'")
-                                return@withContext LrcResult(
-                                    syncedLyrics = synced,
-                                    plainLyrics = plain,
-                                    trackName = item.optString("trackName"),
-                                    artistName = item.optString("artistName")
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Log.d(TAG, "Search fallback failed for '$cleanTitle': ${e.message}")
+        // 2. Search - collect several versions, then pick the best script / best synced one
+        val q1 = if (cleanArtist.isNotBlank() && !cleanArtist.equals("Unknown Artist", true)) "$cleanTitle $cleanArtist" else cleanTitle
+        readArray("$BASE_URL/search?q=${Uri.encode(q1)}")?.let { arr -> for (i in 0 until minOf(arr.length(), 15)) add(arr.getJSONObject(i)) }
+        if (candidates.none { scriptScore((it.syncedLyrics ?: it.plainLyrics) ?: "") > 20 } && (wantDevanagari || wantGurmukhi)) {
+            readArray("$BASE_URL/search?track_name=${Uri.encode(cleanTitle)}")?.let { arr -> for (i in 0 until minOf(arr.length(), 15)) add(arr.getJSONObject(i)) }
         }
+
+        val best = candidates.maxWithOrNull(compareBy<LrcResult>(
+            { scriptScore((it.syncedLyrics ?: it.plainLyrics) ?: "") },
+            { if (it.syncedLyrics != null) 1 else 0 }
+        ))
+        if (best != null) return@withContext best
 
         return@withContext null
     }

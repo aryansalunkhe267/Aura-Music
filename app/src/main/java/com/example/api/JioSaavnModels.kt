@@ -100,3 +100,15 @@ data class JioSaavnArtistSearchResponse(
 data class JioSaavnArtistSearchData(
     @Json(name = "results") val results: List<JioSaavnArtistItem>? = emptyList()
 )
+
+@JsonClass(generateAdapter = true)
+data class JioSaavnCollectionResponse(
+    @Json(name = "success") val success: Boolean? = null,
+    @Json(name = "data") val data: JioSaavnCollectionData? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class JioSaavnCollectionData(
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "songs") val songs: List<JioSaavnSongItem>? = emptyList()
+)

@@ -54,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import com.example.playback.PlaybackManager
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -95,6 +97,17 @@ private data class FeaturedMix(
     val subtitle: String,
     val coverUrl: String?,
     val songs: List<SongEntity>
+)
+
+private val MOOD_CHIPS = listOf(
+    Triple("Chill", "chill relaxing", Color(0xFF2196F3)),
+    Triple("Party", "party dance", Color(0xFFE91E63)),
+    Triple("Workout", "gym workout energy", Color(0xFFFF5722)),
+    Triple("Romantic", "romantic love", Color(0xFFD81B60)),
+    Triple("Focus", "lofi focus", Color(0xFF009688)),
+    Triple("Sad", "sad heartbreak", Color(0xFF5C6BC0)),
+    Triple("Road trip", "road trip drive", Color(0xFFFFA000)),
+    Triple("Devotional", "bhajan devotional", Color(0xFF8E24AA))
 )
 
 private val MOOD_MIXES = listOf(
@@ -143,6 +156,16 @@ fun OnlineExploreScreen(
     var openArtist by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
     var searchArtistCard by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
     val homeArtists = remember { mutableStateOf<List<com.example.api.ArtistInfo>>(emptyList()) }
+    val myArtists = remember { mutableStateOf<List<com.example.api.ArtistInfo>>(emptyList()) }
+    LaunchedEffect(refreshTrigger) {
+        try {
+            val names = personalizationRepository.computeTasteVector().topArtists.map { it.artist }
+                .flatMap { it.split(",", "&") }.map { it.trim() }.filter { it.isNotBlank() }.distinct().take(8)
+            myArtists.value = kotlinx.coroutines.coroutineScope {
+                names.map { n -> async { com.example.api.ExploreSearch.artist(n) } }.map { it.await() }
+            }.filterNotNull()
+        } catch (_: Exception) {}
+    }
     LaunchedEffect(Unit) {
         val names = listOf("Arjan Dhillon", "Sidhu Moose Wala", "Diljit Dosanjh", "Karan Aujla", "AP Dhillon", "Shubh",
             "Arijit Singh", "Yo Yo Honey Singh", "Badshah", "Atif Aslam", "Shreya Ghoshal", "Jubin Nautiyal", "Neha Kakkar", "Guru Randhawa")
@@ -407,6 +430,31 @@ fun OnlineExploreScreen(
                 contentPadding = PaddingValues(bottom = 150.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                if (myArtists.value.isNotEmpty()) {
+                    item {
+                        ExploreRailHeader(title = "Your top artists", subtitle = "Based on what you play")
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            items(myArtists.value, key = { "mine_${it.name}" }) { a -> ArtistCircle(a) { openArtist = a } }
+                        }
+                        Spacer(modifier = Modifier.height(18.dp))
+                    }
+                }
+                item {
+                    ExploreRailHeader(title = "Moods", subtitle = "Tap for an endless mix")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(MOOD_CHIPS, key = { it.first }) { (label, query, color) ->
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.55f))))
+                                    .clickable { PlaybackManager.startMoodQueue(query, label) }
+                                    .padding(horizontal = 22.dp, vertical = 18.dp)
+                            ) { Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                }
                 if (homeArtists.value.isNotEmpty()) {
                     item {
                         ExploreRailHeader(title = "Artists", subtitle = "Tap an artist for all their songs")

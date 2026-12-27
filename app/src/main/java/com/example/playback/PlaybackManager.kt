@@ -325,6 +325,23 @@ object PlaybackManager {
     private var lastControlTimestamp = 0L
 
     /** Plays an endless-style mix of online songs for an artist or search (used when no radio station matches). */
+    /** Mood queue: builds a shuffled online queue for a mood, leaning on the language you listen to most. */
+    fun startMoodQueue(moodQuery: String, label: String) {
+        mainScope.launch {
+            android.widget.Toast.makeText(appContext, "Starting $label mix…", android.widget.Toast.LENGTH_SHORT).show()
+            val lang = try {
+                personalizationRepository?.computeTasteVector()?.dominantLanguage
+                    ?.lowercase()?.takeIf { it in listOf("punjabi", "hindi", "marathi", "english") }
+            } catch (e: Exception) { null }
+            val q = listOfNotNull(lang, moodQuery, "songs").joinToString(" ")
+            val songs = withContext(Dispatchers.IO) {
+                try { com.example.api.ExploreSearch.songs(q) } catch (_: Exception) { emptyList() }
+            }.shuffled().take(60)
+            if (songs.isNotEmpty()) playSong(songs.first(), songs)
+            else android.widget.Toast.makeText(appContext, "Couldn't build a $label mix right now", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun playOnlineMix(query: String) {
         mainScope.launch {
             val songs = withContext(Dispatchers.IO) {
@@ -856,7 +873,7 @@ object PlaybackManager {
                 val adaptiveList = personalizationRepository?.getAdaptiveAutoQueue(current, currentQueue)
                     ?: emptyList()
 
-                val toAppend = if (adaptiveList.isNotEmpty()) {
+                var toAppend = if (adaptiveList.isNotEmpty()) {
                     adaptiveList.take(6)
                 } else {
                     val allSongs = repository.librarySongs.firstOrNull() ?: emptyList()
@@ -865,6 +882,15 @@ object PlaybackManager {
                         !existingIds.contains(candidate.id) && SmartCategorizer.isSameCategory(current, candidate)
                     }
                     if (matching.isNotEmpty()) matching.take(4) else AudioMoodClassifier.findMatchingMoodSongs(current, allSongs, existingIds, 4)
+                }
+
+                // Streaming song with nothing local to suggest: keep the music going with more from the same artist
+                if (toAppend.isEmpty() && current.sourceType.equals("ONLINE", true) && !current.artist.startsWith("Live Radio")) {
+                    val ids = currentQueue.map { it.id }.toSet()
+                    val first = current.artist.split(",", "&").first().trim()
+                    toAppend = try {
+                        com.example.api.ExploreSearch.songs("$first songs").filter { it.id !in ids }.take(8)
+                    } catch (e: Exception) { emptyList() }
                 }
 
                 if (toAppend.isNotEmpty()) {

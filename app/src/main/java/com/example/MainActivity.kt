@@ -217,6 +217,7 @@ class MainActivity : ComponentActivity() {
                 var showSettingsScreen by remember { mutableStateOf(false) }
                 var showServerSettingsScreen by remember { mutableStateOf(false) }
                 var showSpotifyLoginDialog by remember { mutableStateOf(false) }
+                var showImportSheet by remember { mutableStateOf(false) }
                 var exploreRefreshTrigger by remember { mutableLongStateOf(0L) }
 
                 BackHandler(enabled = activePlaylistId != null) {
@@ -538,7 +539,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             },
                                             downloadProgressMap = downloadProgressMap,
-                                            onOpenSpotifySync = { showSpotifyLoginDialog = true },
+                                            onOpenSpotifySync = { showImportSheet = true },
                                             onOpenServerSettings = { showServerSettingsScreen = true },
                                             refreshTrigger = exploreRefreshTrigger
                                         )
@@ -557,6 +558,18 @@ class MainActivity : ComponentActivity() {
                     AudioEditorDialog(
                         song = songToCut,
                         onDismiss = { editingSongForTrim = null }
+                    )
+                }
+
+                if (showImportSheet) {
+                    com.example.ui.components.ImportMusicSheet(
+                        repository = repository,
+                        onOpenSpotify = { showSpotifyLoginDialog = true },
+                        onDismiss = { showImportSheet = false },
+                        onImported = {
+                            exploreRefreshTrigger = System.currentTimeMillis()
+                            Toast.makeText(context, "Playlists imported - find them in Library", Toast.LENGTH_LONG).show()
+                        }
                     )
                 }
 

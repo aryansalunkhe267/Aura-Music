@@ -153,6 +153,52 @@ object StreamingApiClient {
         return@withContext results
     }
 
+    /** Reads a public YouTube / YouTube Music playlist link. Returns (playlist name, songs). */
+    suspend fun playlistSongs(url: String): Pair<String, List<SongEntity>> = withContext(Dispatchers.IO) {
+        ensureInit()
+        val out = mutableListOf<SongEntity>()
+        val clean = url.trim().replace("music.youtube.com", "www.youtube.com")
+        val extractor = ServiceList.YouTube.getPlaylistExtractor(clean)
+        extractor.fetchPage()
+        val name = extractor.name ?: "YouTube playlist"
+        val items = mutableListOf<org.schabi.newpipe.extractor.InfoItem>()
+        var page: org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage<StreamInfoItem>? = extractor.initialPage
+        items.addAll(page?.items ?: emptyList())
+        var extra = 0
+        while (extra < 8 && page != null && page.hasNextPage()) {
+            page = try { extractor.getPage(page.nextPage) } catch (e: Exception) { null }
+            if (page != null) items.addAll(page.items)
+            extra++
+        }
+        for (item in items) {
+            if (item !is StreamInfoItem) continue
+            val durSec = if (item.duration > 0) item.duration else 180L
+            if (durSec > 900L) continue
+            val videoId = extractStreamId(item.url)
+            val numericId = (videoId.hashCode().toLong() and 0x7FFFFFFF) + 6_000_000L
+            val thumb = item.thumbnails.maxByOrNull { it.width }?.url ?: item.thumbnails.firstOrNull()?.url
+            out.add(
+                SongEntity(
+                    id = numericId,
+                    title = cleanOnlineTitle(item.name ?: "").ifBlank { "Unknown Track" },
+                    artist = (item.uploaderName ?: "Unknown Artist").replace(Regex("(?i)\\s*-\\s*topic$"), ""),
+                    album = "Online Stream",
+                    durationMs = durSec * 1000L,
+                    contentUri = "youtube://$videoId",
+                    streamUrl = null,
+                    albumArtUri = thumb,
+                    coverArtUrl = thumb,
+                    sourceType = "ONLINE",
+                    isDownloaded = false,
+                    downloadProgress = 0,
+                    languageScript = inferLanguage(item.name ?: "", item.uploaderName ?: ""),
+                    genre = "Direct Stream"
+                )
+            )
+        }
+        Pair(name, out)
+    }
+
     /** Playlists, mashups, jukeboxes, "1 hour" loops and similar uploads are not real single songs. */
     private val NON_OFFICIAL = Regex(
         "(?i)(playlist|mashup|jukebox|non[- ]?stop|nonstop|compilation|full album|\\b\\d+\\s*(hours?|hrs?)\\b|" +

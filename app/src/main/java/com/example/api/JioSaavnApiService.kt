@@ -31,6 +31,16 @@ interface JioSaavnApi {
         @Query("limit") limit: Int = 5
     ): retrofit2.Response<JioSaavnArtistSearchResponse>
 
+    @GET("api/playlists")
+    suspend fun getPlaylistByLink(
+        @Query("link") link: String,
+        @Query("page") page: Int = 0,
+        @Query("limit") limit: Int = 100
+    ): retrofit2.Response<JioSaavnCollectionResponse>
+
+    @GET("api/albums")
+    suspend fun getAlbumByLink(@Query("link") link: String): retrofit2.Response<JioSaavnCollectionResponse>
+
     @GET("api/search/playlists")
     suspend fun searchPlaylists(
         @Query("query") query: String,

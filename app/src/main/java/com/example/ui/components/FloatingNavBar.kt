@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,7 @@ import com.example.ui.theme.OneUITextSecondary
 
 data class NavItem(val label: String, val icon: ImageVector, val tag: String)
 
-/** Floating rounded bar in the style of Apple Music / Spotify: icon over label, soft highlight on the selected tab. */
+/** Spotify-style bottom bar: flat, icon over label, white when selected, grey otherwise. */
 @Composable
 fun FloatingNavBar(
     items: List<NavItem>,
@@ -39,35 +40,34 @@ fun FloatingNavBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val primary = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(30.dp))
-            .background(Color(0xFF1B1B1F).copy(alpha = 0.96f))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.80f), Color.Black.copy(alpha = 0.98f))
+                )
+            )
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Top
     ) {
         items.forEachIndexed { i, item ->
             val selected = i == selectedIndex
-            val tint by animateColorAsState(if (selected) primary else OneUITextSecondary, label = "navTint")
-            val bg by animateColorAsState(if (selected) primary.copy(alpha = 0.16f) else Color.Transparent, label = "navBg")
+            val tint by animateColorAsState(if (selected) Color.White else OneUITextSecondary, label = "navTint")
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(bg)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { onSelect(i) }
-                    .padding(vertical = 7.dp)
+                    .padding(vertical = 2.dp)
                     .testTag(item.tag),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(item.icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(24.dp))
+                Icon(item.icon, contentDescription = item.label, tint = tint, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = item.label,
                     color = tint,

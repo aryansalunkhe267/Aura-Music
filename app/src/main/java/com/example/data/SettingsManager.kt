@@ -31,6 +31,15 @@ enum class AppThemePreset(
     val secondaryAccentHex: Long,
     val textColorHex: Long
 ) {
+    APPLE_GLASS(
+        "Apple Glass (Frosted)",
+        0xFF000000,
+        0xFF1C1C1F,
+        0xFF2A2A2E, // soft frosted-grey cards
+        0xFFFFFFFF, // white controls like Apple Music / iOS
+        0xFFC7C7CC,
+        0xFFFFFFFF
+    ),
     APPLE_MUSIC(
         "Apple Music (Red)",
         0xFF000000,
@@ -138,9 +147,9 @@ class SettingsManager(private val context: Context) {
     // Personalization & Themes (Persisted via DataStore)
     private val _themePreset = MutableStateFlow(
         try {
-            AppThemePreset.valueOf(prefs.getString("theme_preset", AppThemePreset.APPLE_MUSIC.name)!!)
+            AppThemePreset.valueOf(prefs.getString("theme_preset", AppThemePreset.APPLE_GLASS.name)!!)
         } catch (_: Exception) {
-            AppThemePreset.APPLE_MUSIC
+            AppThemePreset.APPLE_GLASS
         }
     )
     val themePreset: StateFlow<AppThemePreset> = _themePreset.asStateFlow()
@@ -193,9 +202,9 @@ class SettingsManager(private val context: Context) {
                     } catch (_: Exception) {}
                 }
                 // One-time switch of everybody to the new Apple Music style default
-                if (!prefs.getBoolean("theme_v3_apple", false)) {
-                    prefs.edit().putBoolean("theme_v3_apple", true).apply()
-                    setThemePreset(AppThemePreset.APPLE_MUSIC)
+                if (!prefs.getBoolean("theme_v4_glass", false)) {
+                    prefs.edit().putBoolean("theme_v4_glass", true).apply()
+                    setThemePreset(AppThemePreset.APPLE_GLASS)
                 }
                 dataStorePrefs[KEY_WALLPAPER_URI]?.let { uri ->
                     _customWallpaperUri.value = if (uri.isBlank()) null else uri

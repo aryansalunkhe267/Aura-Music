@@ -58,6 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.filled.PlayCircleFilled
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -105,6 +112,14 @@ fun RadioScreen(
     var customStreamUrl by remember { mutableStateOf("") }
 
     val currentPlayingSong by PlaybackManager.currentSong.collectAsStateWithLifecycle()
+    var showTuner by remember { mutableStateOf(false) }
+    val homeMode = searchQuery.isBlank()
+    var recent by remember { mutableStateOf(loadRecentStations(context)) }
+    fun playStation(st: RadioStationItem) {
+        saveRecentStation(context, st)
+        recent = loadRecentStations(context)
+        PlaybackManager.playRadioStation(st)
+    }
 
     fun loadStations(query: String = searchQuery) {
         searchJob?.cancel()
@@ -143,6 +158,22 @@ fun RadioScreen(
         }
     }
 
+    if (showTuner) {
+        AlertDialog(
+            onDismissRequest = { showTuner = false },
+            containerColor = OneUICardElevated,
+            title = { Text("Tune by frequency", color = OneUITextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text("Drag the dial sideways - stations on that frequency appear in the list.", fontSize = 12.sp, color = OneUITextSecondary)
+                    Spacer(Modifier.height(12.dp))
+                    com.example.ui.components.FmTuner(onTuned = { searchQuery = it })
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTuner = false }) { Text("Done") } }
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -160,25 +191,18 @@ fun RadioScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Radio,
+                    imageVector = Icons.Default.Sensors,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
+                    tint = Color(0xFFFF3B5C),
+                    modifier = Modifier.size(30.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "Live Radio",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = OneUITextPrimary
-                    )
-                    Text(
-                        text = "Stream & Record Free Global Stations",
-                        fontSize = 12.sp,
-                        color = OneUITextSecondary
-                    )
-                }
+                Text(
+                    text = "Radio",
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = OneUITextPrimary
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -187,9 +211,14 @@ fun RadioScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search radio stations worldwide...", fontSize = 13.sp) },
+                placeholder = { Text("Stations, genres or frequency (e.g. 91.1)", fontSize = 13.sp) },
                 leadingIcon = {
                     Icon(Icons.Default.Search, contentDescription = null, tint = OneUITextSecondary)
+                },
+                trailingIcon = {
+                    IconButton(onClick = { showTuner = true }) {
+                        Icon(Icons.Default.Tune, contentDescription = "Tune by frequency", tint = MaterialTheme.colorScheme.primary)
+                    }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
@@ -204,12 +233,9 @@ fun RadioScreen(
                 modifier = Modifier.fillMaxWidth().testTag("radio_search_input")
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            com.example.ui.components.FmTuner(onTuned = { searchQuery = it })
-
             Spacer(modifier = Modifier.height(12.dp))
 
+            if (!homeMode) {
             // Country Filter Chips
             Row(
                 modifier = Modifier
@@ -254,6 +280,7 @@ fun RadioScreen(
                         )
                     )
                 }
+            }
             }
         }
 
@@ -337,6 +364,9 @@ fun RadioScreen(
                     .fillMaxSize()
                     .padding(bottom = 120.dp)
             ) {
+                if (homeMode) {
+                    item { RadioHomeHeader(stations = stations, recent = recent, onPlay = { playStation(it) }, onGenre = { searchQuery = it }) }
+                }
                 items(stations, key = { it.id }) { station ->
                     val isPlayingThis = currentPlayingSong?.streamUrl == station.streamUrl
                     val isRecordingThis = recordingStationId == station.id
@@ -350,7 +380,7 @@ fun RadioScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 5.dp)
                             .clickable {
-                                PlaybackManager.playRadioStation(station)
+                                playStation(station)
                             }
                             .testTag("radio_station_card_${station.id}")
                     ) {
@@ -622,4 +652,123 @@ private fun saveCustomStation(context: android.content.Context, item: RadioStati
         arr.put(org.json.JSONObject().put("id", item.id).put("name", item.name).put("url", item.streamUrl))
         prefs.edit().putString("list", arr.toString()).apply()
     } catch (_: Exception) {}
+}
+
+
+private const val RECENT_PREFS = "pulse_recent_radio"
+
+private fun loadRecentStations(context: android.content.Context): List<RadioStationItem> = try {
+    val arr = org.json.JSONArray(context.getSharedPreferences(RECENT_PREFS, android.content.Context.MODE_PRIVATE).getString("list", "[]"))
+    (0 until arr.length()).map {
+        val o = arr.getJSONObject(it)
+        RadioStationItem(
+            id = o.getString("id"), name = o.getString("name"), streamUrl = o.getString("url"),
+            favicon = o.optString("fav").takeIf { f -> f.isNotBlank() },
+            country = o.optString("country"), language = o.optString("lang"), codec = o.optString("codec"), bitrate = o.optInt("br")
+        )
+    }
+} catch (e: Exception) { emptyList() }
+
+private fun saveRecentStation(context: android.content.Context, st: RadioStationItem) {
+    try {
+        val cur = loadRecentStations(context).filter { it.streamUrl != st.streamUrl }
+        val list = (listOf(st) + cur).take(12)
+        val arr = org.json.JSONArray()
+        list.forEach {
+            arr.put(
+                org.json.JSONObject().put("id", it.id).put("name", it.name).put("url", it.streamUrl)
+                    .put("fav", it.favicon ?: "").put("country", it.country ?: "").put("lang", it.language ?: "")
+                    .put("codec", it.codec ?: "").put("br", it.bitrate)
+            )
+        }
+        context.getSharedPreferences(RECENT_PREFS, android.content.Context.MODE_PRIVATE).edit().putString("list", arr.toString()).apply()
+    } catch (_: Exception) {}
+}
+
+private val GENRE_TILES = listOf(
+    "Bollywood" to Color(0xFFE91E63), "Punjabi" to Color(0xFFFF9800), "Hindi" to Color(0xFF3F51B5),
+    "Marathi" to Color(0xFF009688), "Devotional" to Color(0xFFFFB300), "Sufi" to Color(0xFF8E24AA),
+    "Pop" to Color(0xFF00ACC1), "Rock" to Color(0xFFD32F2F), "Hip-Hop" to Color(0xFF455A64),
+    "Classical" to Color(0xFF6D4C41), "Jazz" to Color(0xFF1E88E5), "News" to Color(0xFF43A047),
+    "Lo-fi" to Color(0xFF7E57C2), "Retro" to Color(0xFFEF6C00)
+)
+
+/** Apple Music x Zeno style radio home: big featured cards, recently played and genre tiles. */
+@Composable
+private fun RadioHomeHeader(
+    stations: List<RadioStationItem>,
+    recent: List<RadioStationItem>,
+    onPlay: (RadioStationItem) -> Unit,
+    onGenre: (String) -> Unit
+) {
+    val heroColors = listOf(Color(0xFFFF3B5C), Color(0xFF7C4DFF), Color(0xFF00B8D4), Color(0xFFFF9100), Color(0xFF00C853), Color(0xFFE040FB))
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (stations.isNotEmpty()) {
+            Text("Featured stations", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(stations.take(8), key = { "hero_${it.id}" }) { st ->
+                    val i = stations.indexOf(st)
+                    Box(
+                        modifier = Modifier
+                            .width(250.dp).height(150.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Brush.linearGradient(listOf(heroColors[i % heroColors.size], Color(0xFF111114))))
+                            .clickable { onPlay(st) }
+                            .padding(16.dp)
+                    ) {
+                        Column(modifier = Modifier.align(Alignment.TopStart)) {
+                            Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color.White.copy(alpha = 0.85f))
+                            Spacer(Modifier.height(4.dp))
+                            Text(st.name, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text("${st.language ?: "Radio"} • ${st.country ?: ""}", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.align(Alignment.BottomStart))
+                        Icon(Icons.Default.PlayCircleFilled, contentDescription = "Play", tint = Color.White,
+                            modifier = Modifier.align(Alignment.BottomEnd).size(40.dp))
+                    }
+                }
+            }
+        }
+        if (recent.isNotEmpty()) {
+            Text("Recently played", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(recent, key = { "recent_${it.streamUrl}" }) { st ->
+                    Column(modifier = Modifier.width(92.dp).clickable { onPlay(st) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier.size(92.dp).clip(RoundedCornerShape(16.dp)).background(OneUICardElevated),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!st.favicon.isNullOrBlank()) {
+                                AsyncImage(model = st.favicon, contentDescription = st.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            } else {
+                                Icon(Icons.Default.Sensors, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(st.name, fontSize = 12.sp, color = OneUITextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+        }
+        Text("Browse by genre", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp))
+        GENRE_TILES.chunked(2).forEach { row ->
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (name, color) ->
+                    Box(
+                        modifier = Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(14.dp))
+                            .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.55f))))
+                            .clickable { onGenre(name) }.padding(14.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            }
+        }
+        Text("Popular stations", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp))
+    }
 }

@@ -101,9 +101,40 @@ object LrclibApiClient {
             { scriptScore((it.syncedLyrics ?: it.plainLyrics) ?: "") },
             { if (it.syncedLyrics != null) 1 else 0 }
         ))
-        if (best != null) return@withContext best
+        if (best != null) {
+            return@withContext if (wantDevanagari || wantGurmukhi || lang == com.example.engine.SongClassifier.Language.OTHER && false) {
+                // Some uploads interleave an English translation under every line - keep only the original
+                best.copy(
+                    syncedLyrics = best.syncedLyrics?.let { dropEnglishTranslations(it) },
+                    plainLyrics = best.plainLyrics?.let { dropEnglishTranslations(it) }
+                )
+            } else best
+        }
 
         return@withContext null
+    }
+
+    private val ENGLISH_WORDS = setOf(
+        "the","a","an","and","or","but","is","are","was","were","be","been","i","you","he","she","it","we","they","me","my","your",
+        "his","her","our","their","this","that","these","those","of","to","in","on","at","for","with","from","by","as","not","no",
+        "do","does","did","will","would","can","could","have","has","had","what","who","whom","whose","why","how","when","where",
+        "all","every","one","only","just","like","love","heart","eyes","night","day","say","says","tell","see","sees","whoever",
+        "asks","this","there","here","if","so","then","than","too","very","my","mine","us","them","him","its","into","up","down",
+        "out","over","again","never","always","still","even","more","most","some","any","many","much","let","come","go","take","give"
+    )
+
+    /** Removes lines that are plain English (translation lines) from a Hindi / Punjabi lyric file. */
+    private fun dropEnglishTranslations(lrc: String): String {
+        val tsPrefix = Regex("^(\\[[0-9:.]+\\]\\s*)+")
+        val kept = lrc.lines().filter { raw ->
+            val text = raw.replace(tsPrefix, "").trim()
+            if (text.isBlank()) return@filter true
+            val tokens = text.lowercase().split(Regex("[^a-z']+")).filter { it.isNotBlank() }
+            if (tokens.size < 3 || text.any { it.code > 0x024F }) return@filter true
+            val hits = tokens.count { it in ENGLISH_WORDS }
+            hits.toDouble() / tokens.size < 0.45
+        }
+        return kept.joinToString("\n")
     }
 
     private fun cleanSearchTitle(title: String): String {

@@ -27,6 +27,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -204,6 +208,10 @@ class MainActivity : ComponentActivity() {
 
                 // Dialogs & Navigation State
                 var currentNavTab by remember { mutableStateOf(MainNavTab.LOCAL_LIBRARY) }
+                var exploreSearchMode by remember { mutableStateOf(false) }
+                var exploreFocusTrigger by remember { mutableIntStateOf(0) }
+                var exploreHomeTrigger by remember { mutableIntStateOf(0) }
+                var libraryCreateTrigger by remember { mutableIntStateOf(0) }
                 var activePlaylistId by remember { mutableStateOf<Long?>(null) }
                 var editingSongForTrim by remember { mutableStateOf<SongEntity?>(null) }
                 var showSettingsScreen by remember { mutableStateOf(false) }
@@ -242,7 +250,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Peek height calculates space for MiniPlayerBar (74.dp) + NavigationBar (64.dp)
-                val peekHeight = if (currentSong != null) 154.dp else 80.dp
+                val peekHeight = if (currentSong != null) 142.dp else 66.dp
 
                 BottomSheetScaffold(
                     scaffoldState = scaffoldState,
@@ -327,27 +335,31 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
 
-                                    // Floating bottom bar (Apple Music / Spotify style)
+                                    // Spotify-style bottom bar: Home / Search / Library / Radio / Create
                                     com.example.ui.components.FloatingNavBar(
                                         items = listOf(
                                             com.example.ui.components.NavItem("Home", Icons.Default.Home, "tab_online_explore"),
+                                            com.example.ui.components.NavItem("Search", Icons.Default.Search, "tab_search"),
                                             com.example.ui.components.NavItem("Library", Icons.Default.LibraryMusic, "tab_local_library"),
-                                            com.example.ui.components.NavItem("Radio", Icons.Default.Radio, "tab_radio")
+                                            com.example.ui.components.NavItem("Radio", Icons.Default.Sensors, "tab_radio"),
+                                            com.example.ui.components.NavItem("Create", Icons.Default.AddCircleOutline, "tab_create")
                                         ),
                                         selectedIndex = when {
-                                            showSettingsScreen -> -1
-                                            currentNavTab == MainNavTab.ONLINE_EXPLORE && activePlaylistId == null -> 0
-                                            currentNavTab == MainNavTab.LOCAL_LIBRARY -> 1
-                                            currentNavTab == MainNavTab.RADIO && activePlaylistId == null -> 2
+                                            showSettingsScreen || activePlaylistId != null -> -1
+                                            currentNavTab == MainNavTab.ONLINE_EXPLORE -> if (exploreSearchMode) 1 else 0
+                                            currentNavTab == MainNavTab.LOCAL_LIBRARY -> 2
+                                            currentNavTab == MainNavTab.RADIO -> 3
                                             else -> -1
                                         },
                                         onSelect = { idx ->
                                             showSettingsScreen = false
                                             activePlaylistId = null
-                                            currentNavTab = when (idx) {
-                                                0 -> MainNavTab.ONLINE_EXPLORE
-                                                1 -> MainNavTab.LOCAL_LIBRARY
-                                                else -> MainNavTab.RADIO
+                                            when (idx) {
+                                                0 -> { currentNavTab = MainNavTab.ONLINE_EXPLORE; exploreSearchMode = false; exploreHomeTrigger++ }
+                                                1 -> { currentNavTab = MainNavTab.ONLINE_EXPLORE; exploreSearchMode = true; exploreFocusTrigger++ }
+                                                2 -> currentNavTab = MainNavTab.LOCAL_LIBRARY
+                                                3 -> currentNavTab = MainNavTab.RADIO
+                                                else -> { currentNavTab = MainNavTab.LOCAL_LIBRARY; libraryCreateTrigger++ }
                                             }
                                         },
                                         modifier = Modifier.testTag("main_bottom_nav_bar")
@@ -383,6 +395,7 @@ class MainActivity : ComponentActivity() {
                                 when (currentNavTab) {
                                     MainNavTab.LOCAL_LIBRARY -> {
                                         LibraryScreen(
+                                            createTrigger = libraryCreateTrigger,
                                             librarySongs = librarySongs,
                                             hiddenVaultSongs = hiddenVaultSongs,
                                             favoriteSongs = favoriteSongs,
@@ -501,6 +514,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                     MainNavTab.ONLINE_EXPLORE -> {
                                         OnlineExploreScreen(
+                                            focusSearchTrigger = exploreFocusTrigger,
+                                            homeTrigger = exploreHomeTrigger,
                                             personalizationRepository = personalizationRepository,
                                             currentPlayingSongId = currentSong?.id,
                                             onPlayTrack = { song, playlistContext ->

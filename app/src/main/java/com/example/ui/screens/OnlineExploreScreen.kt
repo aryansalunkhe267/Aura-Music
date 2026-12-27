@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -128,12 +129,17 @@ fun OnlineExploreScreen(
     onOpenSpotifySync: () -> Unit,
     onOpenServerSettings: () -> Unit = {},
     refreshTrigger: Long = 0L,
+    focusSearchTrigger: Int = 0,
+    homeTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(focusSearchTrigger) { if (focusSearchTrigger > 0) { delay(150); try { searchFocus.requestFocus() } catch (_: Exception) {} } }
     var openArtist by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
     var searchArtistCard by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
     val homeArtists = remember { mutableStateOf<List<com.example.api.ArtistInfo>>(emptyList()) }
@@ -145,6 +151,7 @@ fun OnlineExploreScreen(
         }
         homeArtists.value = found.filterNotNull()
     }
+    LaunchedEffect(homeTrigger) { if (homeTrigger > 0) { searchQuery = ""; openArtist = null; focusManager.clearFocus() } }
     LaunchedEffect(searchQuery) {
         searchArtistCard = null
         val q = searchQuery.trim()
@@ -341,6 +348,7 @@ fun OnlineExploreScreen(
                 unfocusedTextColor = OneUITextPrimary
             ),
             modifier = Modifier
+                .focusRequester(searchFocus)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
                 .testTag("online_search_field")

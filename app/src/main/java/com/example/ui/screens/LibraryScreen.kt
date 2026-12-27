@@ -119,6 +119,7 @@ import java.io.File
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
+    createTrigger: Int = 0,
     librarySongs: List<SongEntity>,
     hiddenVaultSongs: List<SongEntity>,
     favoriteSongs: List<SongEntity>,
@@ -166,6 +167,7 @@ fun LibraryScreen(
 
     // Dialogs & Sheets
     var showUniversalPlusSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(createTrigger) { if (createTrigger > 0) showUniversalPlusSheet = true }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var songForPlaylistSelection by remember { mutableStateOf<SongEntity?>(null) }
     var songForMetadataEdit by remember { mutableStateOf<SongEntity?>(null) }
@@ -511,24 +513,6 @@ fun LibraryScreen(
             }
         }
 
-        // Universal Plus (+) Action FloatingActionButton
-        FloatingActionButton(
-            onClick = { showUniversalPlusSheet = true },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = Color.Black,
-            shape = CircleShape,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 24.dp)
-                .size(60.dp)
-                .testTag("universal_plus_fab")
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "Universal Add Menu",
-                modifier = Modifier.size(32.dp)
-            )
-        }
     }
 
     // Universal Plus Action BottomSheet

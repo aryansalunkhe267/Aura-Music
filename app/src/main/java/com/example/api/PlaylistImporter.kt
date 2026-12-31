@@ -2,6 +2,7 @@ package com.example.api
 
 import com.example.data.SongEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 
 /** Imports a public playlist / album link from another music app. */
@@ -65,10 +66,10 @@ object PlaylistImporter {
             val title = t.optString("title"); if (title.isBlank()) null else title to t.optString("subtitle")
         }
         val out = arrayOfNulls<SongEntity>(wanted.size)
-        kotlinx.coroutines.coroutineScope {
+        kotlinx.coroutines.coroutineScope scope@{
             wanted.withIndex().chunked(6).forEach { chunk ->
                 chunk.map { (i, ta) ->
-                    kotlinx.coroutines.async(Dispatchers.IO) {
+                    this@scope.async(Dispatchers.IO) {
                         val (title, artist) = ta
                         val q = "$title $artist".trim()
                         val tw = words(title)

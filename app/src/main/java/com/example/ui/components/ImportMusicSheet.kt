@@ -55,6 +55,8 @@ fun ImportMusicSheet(
     onImported: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    var spotifyLink by remember { mutableStateOf(false) }
+    var spLinks by remember { mutableStateOf("") }
     var spotify by remember { mutableStateOf(false) }
     var youtube by remember { mutableStateOf(false) }
     var jiosaavn by remember { mutableStateOf(false) }
@@ -89,6 +91,7 @@ fun ImportMusicSheet(
                     }
                 }
             }
+            if (spotifyLink) doLinks(PlaylistImporter.Source.SPOTIFY, spLinks)
             if (youtube) doLinks(PlaylistImporter.Source.YOUTUBE_MUSIC, ytLinks)
             if (jiosaavn) doLinks(PlaylistImporter.Source.JIOSAAVN, jsLinks)
             busy = false
@@ -107,7 +110,15 @@ fun ImportMusicSheet(
             Text("Choose one or more apps", fontSize = 13.sp, color = OneUITextSecondary)
             Spacer(Modifier.height(14.dp))
 
-            AppRow("Spotify", "Sign in - playlists & liked songs", spotify) { spotify = it }
+            AppRow("Spotify playlists", "Paste public playlist or album links - no sign-in", spotifyLink) { spotifyLink = it }
+            if (spotifyLink) {
+                OutlinedTextField(
+                    value = spLinks, onValueChange = { spLinks = it }, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("open.spotify.com/playlist/… one per line", fontSize = 12.sp) }, minLines = 2
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            AppRow("Spotify account sync (experimental)", "Sign in for liked songs - Spotify may block this", spotify) { spotify = it }
             AppRow("YouTube Music", "Paste public playlist links", youtube) { youtube = it }
             if (youtube) {
                 OutlinedTextField(
@@ -128,7 +139,7 @@ fun ImportMusicSheet(
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = { run() },
-                enabled = !busy && (spotify || (youtube && ytLinks.isNotBlank()) || (jiosaavn && jsLinks.isNotBlank())),
+                enabled = !busy && (spotify || (spotifyLink && spLinks.isNotBlank()) || (youtube && ytLinks.isNotBlank()) || (jiosaavn && jsLinks.isNotBlank())),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(26.dp)
             ) { Text(if (busy) "Importing…" else "Import selected", fontWeight = FontWeight.Bold, color = Color.Black) }

@@ -153,6 +153,12 @@ class SpotifyWebRepository(
                 Log.w(TAG, "Error importing top artists: ${e.message}")
             }
 
+            if (totalLiked == 0 && totalPlaylists == 0 && totalArtists == 0) {
+                return@withContext ImportResult(
+                    isSuccess = false,
+                    errorMessage = "Spotify returned nothing - it blocks this kind of sign-in sync. Use 'Spotify playlists' with a public playlist link instead."
+                )
+            }
             ImportResult(
                 isSuccess = true,
                 likedSongsCount = totalLiked,

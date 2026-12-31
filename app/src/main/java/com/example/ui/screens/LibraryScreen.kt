@@ -363,11 +363,6 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(com.example.R.drawable.solace_logo),
-                        contentDescription = "Solace Music",
-                        modifier = Modifier.size(52.dp).padding(end = 10.dp)
-                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Solace Music",

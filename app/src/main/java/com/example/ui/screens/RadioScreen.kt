@@ -362,7 +362,8 @@ fun RadioScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 120.dp)
+                    .padding(bottom = 120.dp),
+                contentPadding = PaddingValues(bottom = 90.dp)
             ) {
                 if (homeMode) {
                     item { RadioHomeHeader(stations = stations, recent = recent, onPlay = { playStation(it) }, onGenre = { searchQuery = it }) }

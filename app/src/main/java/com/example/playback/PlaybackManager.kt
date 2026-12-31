@@ -218,6 +218,10 @@ object PlaybackManager {
                 _isBuffering.value = false
                 _isPlaying.value = false
                 stopProgressTracker()
+                val cur = _currentSong.value
+                if (cur != null && cur.artist.startsWith("Live Radio")) {
+                    android.widget.Toast.makeText(appContext, "\"${cur.title}\" is offline right now. Try another station.", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
 
             override fun onPositionDiscontinuity(
@@ -339,6 +343,28 @@ object PlaybackManager {
             }.shuffled().take(60)
             if (songs.isNotEmpty()) playSong(songs.first(), songs)
             else android.widget.Toast.makeText(appContext, "Couldn't build a $label mix right now", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun playChart(query: String, label: String) {
+        mainScope.launch {
+            android.widget.Toast.makeText(appContext, "Loading $label…", android.widget.Toast.LENGTH_SHORT).show()
+            val songs = withContext(Dispatchers.IO) {
+                try {
+                    val api = com.example.api.JioSaavnApiClient.api
+                    val pls = api.searchPlaylists(query, limit = 8).body()?.data?.results ?: emptyList()
+                    var found: List<SongEntity> = emptyList()
+                    for (pl in pls.take(4)) {
+                        val list = api.getPlaylistById(pl.id).body()?.data?.songs
+                            ?.map { com.example.api.JioSaavnApiClient.mapToSongEntity(it) } ?: emptyList()
+                        if (list.size >= 10) { found = list; break }
+                        if (list.size > found.size) found = list
+                    }
+                    found
+                } catch (_: Exception) { emptyList() }
+            }
+            if (songs.isNotEmpty()) playSong(songs.first(), songs)
+            else android.widget.Toast.makeText(appContext, "Couldn't load $label right now", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 

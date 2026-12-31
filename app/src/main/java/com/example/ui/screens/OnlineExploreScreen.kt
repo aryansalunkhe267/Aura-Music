@@ -110,6 +110,15 @@ private val MOOD_CHIPS = listOf(
     Triple("Devotional", "bhajan devotional", Color(0xFF8E24AA))
 )
 
+private val CHART_CHIPS = listOf(
+    Triple("Top 50 India", "top 50 india", Color(0xFFE53935)),
+    Triple("Trending now", "trending today", Color(0xFFFB8C00)),
+    Triple("Top Punjabi", "top punjabi", Color(0xFF43A047)),
+    Triple("Top Hindi", "top hindi", Color(0xFF1E88E5)),
+    Triple("Top Marathi", "top marathi", Color(0xFF8E24AA)),
+    Triple("Viral hits", "viral hits", Color(0xFF00ACC1))
+)
+
 private val MOOD_MIXES = listOf(
     MoodMix("punjabi_power", "Punjabi Power Hits", "Sidhu, AP Dhillon, Diljit & Karan Aujla", "latest punjabi hit songs"),
     MoodMix("bollywood_romance", "Bollywood Romance", "Arijit Singh, Shreya Ghoshal, Atif Aslam", "bollywood romantic songs arijit singh"),
@@ -153,6 +162,7 @@ fun OnlineExploreScreen(
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(focusSearchTrigger) { if (focusSearchTrigger > 0) { delay(150); try { searchFocus.requestFocus() } catch (_: Exception) {} } }
+    var showStats by remember { mutableStateOf(false) }
     var openArtist by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
     var searchArtistCard by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
     val homeArtists = remember { mutableStateOf<List<com.example.api.ArtistInfo>>(emptyList()) }
@@ -441,6 +451,27 @@ fun OnlineExploreScreen(
                     }
                 }
                 item {
+                    ExploreRailHeader(title = "Charts", subtitle = "Playlists that are popular right now")
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(CHART_CHIPS, key = { it.first }) { (label, query, color) ->
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.55f))))
+                                    .clickable { PlaybackManager.playChart(query, label) }
+                                    .padding(horizontal = 22.dp, vertical = 22.dp)
+                            ) { Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                        }
+                        item {
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2A2E))
+                                    .clickable { showStats = true }.padding(horizontal = 22.dp, vertical = 22.dp)
+                            ) { Text("Your stats", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                }
+                item {
                     ExploreRailHeader(title = "Moods", subtitle = "Tap for an endless mix")
                     Spacer(modifier = Modifier.height(10.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -666,6 +697,13 @@ fun OnlineExploreScreen(
                 }
             }
         }
+    }
+    if (showStats) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        com.example.ui.components.ListeningStatsSheet(
+            musicDao = com.example.data.MusicDatabase.getDatabase(ctx).musicDao(),
+            onDismiss = { showStats = false }
+        )
     }
     openArtist?.let { a ->
         com.example.ui.screens.ArtistPage(

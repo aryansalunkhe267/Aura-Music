@@ -362,6 +362,8 @@ object PlaybackManager {
                     }
                     found
                 } catch (_: Exception) { emptyList() }
+            }.ifEmpty {
+                try { com.example.api.ExploreSearch.songs("$query songs").take(50) } catch (_: Exception) { emptyList() }
             }
             if (songs.isNotEmpty()) playSong(songs.first(), songs)
             else android.widget.Toast.makeText(appContext, "Couldn't load $label right now", android.widget.Toast.LENGTH_SHORT).show()

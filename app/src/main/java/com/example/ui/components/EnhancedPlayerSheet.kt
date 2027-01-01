@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
@@ -169,6 +171,9 @@ fun EnhancedPlayerSheet(
 
     // Equalizer dialog state
     var showEqualizerDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showCredits by remember { mutableStateOf(false) }
+    if (showCredits) SongDetailsSheet(song = song, onDismiss = { showCredits = false })
 
     // Expanding Lyrics Card state (toggled via Floating Live Lyric line)
     var isLyricsCardExpanded by remember { mutableStateOf(false) }
@@ -307,17 +312,31 @@ fun EnhancedPlayerSheet(
                         )
                     }
 
-                    // Trim Audio Action
-                    IconButton(
-                        onClick = { onOpenAudioEditor(song) },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCut,
-                            contentDescription = "Trim Track",
-                            tint = OneUITextPrimary,
-                            modifier = Modifier.size(22.dp)
-                        )
+                    // Three-dot menu
+                    Box {
+                        IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More", tint = OneUITextPrimary, modifier = Modifier.size(24.dp))
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Song details & credits") },
+                                onClick = { showMoreMenu = false; showCredits = true }
+                            )
+                            if (song.sourceType == "ONLINE" && !song.isDownloaded && onDownloadTrack != null && !song.artist.startsWith("Live Radio")) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Download") },
+                                    onClick = { showMoreMenu = false; onDownloadTrack(song) }
+                                )
+                            }
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Trim audio") },
+                                onClick = { showMoreMenu = false; onOpenAudioEditor(song) }
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Equalizer") },
+                                onClick = { showMoreMenu = false; openEqualizer(context, PlaybackManager.audioSessionId) { showEqualizerDialog = true } }
+                            )
+                        }
                     }
                 }
             }
@@ -465,6 +484,21 @@ fun EnhancedPlayerSheet(
                                     contentDescription = "Favorite",
                                     tint = if (song.isFavorite) Color(0xFFFF2A6D) else OneUITextSecondary,
                                     modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+
+                        // Download for online songs
+                        if (song.sourceType == "ONLINE" && onDownloadTrack != null && !song.artist.startsWith("Live Radio")) {
+                            IconButton(
+                                onClick = { if (!song.isDownloaded) onDownloadTrack(song) },
+                                modifier = Modifier.size(48.dp).testTag("player_download_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (song.isDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
+                                    contentDescription = "Download",
+                                    tint = if (song.isDownloaded) MaterialTheme.colorScheme.primary else OneUITextSecondary,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }

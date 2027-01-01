@@ -163,6 +163,18 @@ fun OnlineExploreScreen(
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(focusSearchTrigger) { if (focusSearchTrigger > 0) { delay(150); try { searchFocus.requestFocus() } catch (_: Exception) {} } }
     var showStats by remember { mutableStateOf(false) }
+    val chartCovers = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    LaunchedEffect(Unit) {
+        CHART_CHIPS.forEach { (_, q, _) ->
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val r = com.example.api.JioSaavnApiClient.api.searchPlaylists(q, limit = 3).body()?.data?.results?.firstOrNull()
+                    val u = r?.image?.lastOrNull()?.url
+                    if (u != null) chartCovers[q] = u
+                } catch (_: Exception) {}
+            }
+        }
+    }
     var openArtist by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
     var searchArtistCard by remember { mutableStateOf<com.example.api.ArtistInfo?>(null) }
     val homeArtists = remember { mutableStateOf<List<com.example.api.ArtistInfo>>(emptyList()) }
@@ -455,17 +467,31 @@ fun OnlineExploreScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(CHART_CHIPS, key = { it.first }) { (label, query, color) ->
-                            Box(
-                                modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                                    .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.55f))))
-                                    .clickable { PlaybackManager.playChart(query, label) }
-                                    .padding(horizontal = 22.dp, vertical = 22.dp)
-                            ) { Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                            Column(Modifier.width(150.dp).clickable { PlaybackManager.playChart(query, label) }) {
+                                Box(
+                                    Modifier.size(150.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.45f))))
+                                ) {
+                                    val cover = chartCovers[query]
+                                    if (cover != null) AsyncImage(
+                                        model = cover, contentDescription = label,
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Text(
+                                        label.uppercase(), fontSize = 17.sp, fontWeight = FontWeight.Black, color = Color.White,
+                                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                                Text("Playlist", fontSize = 11.sp, color = Color(0xFFB0B0B6))
+                            }
                         }
                         item {
                             Box(
                                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2A2E))
-                                    .clickable { showStats = true }.padding(horizontal = 22.dp, vertical = 22.dp)
+                                    .clickable { showStats = true }.padding(horizontal = 22.dp, vertical = 62.dp)
                             ) { Text("Your stats", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) }
                         }
                     }

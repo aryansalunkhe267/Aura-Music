@@ -4,6 +4,12 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -340,28 +346,101 @@ private suspend fun loadDetails(context: Context, song: SongEntity): List<Detail
 fun SongDetailsSheet(song: SongEntity, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var rows by remember(song.id) { mutableStateOf<List<DetailRow>>(emptyList()) }
+    val artistNames = remember(song.id) {
+        song.artist.split(",", "&", " feat. ", " ft. ").map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("Live Radio") }.distinct()
+    }
+    var artistInfo by remember(song.id) { mutableStateOf<com.example.api.ArtistInfo?>(null) }
+    var more by remember(song.id) { mutableStateOf<List<SongEntity>>(emptyList()) }
     LaunchedEffect(song.id) { rows = loadDetails(context, song) }
+    LaunchedEffect(song.id) {
+        val first = artistNames.firstOrNull() ?: return@LaunchedEffect
+        artistInfo = try { com.example.api.ExploreSearch.artist(first) } catch (e: Exception) { null }
+        more = try { com.example.api.ExploreSearch.artistSongs(first).filter { it.id != song.id }.take(12) } catch (e: Exception) { emptyList() }
+    }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = Color(0xFF121214)) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp)
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 40.dp)
         ) {
-            Text("Song details", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary)
-            Spacer(Modifier.height(16.dp))
-            rows.forEach { r ->
+            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                coil.compose.AsyncImage(
+                    model = song.coverArtUrl ?: song.albumArtUri, contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(84.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2A2E))
+                )
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(song.title, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = OneUITextPrimary, maxLines = 2)
+                    Text(song.artist, fontSize = 13.sp, color = OneUITextSecondary, maxLines = 1)
+                }
+            }
+
+            // Artist card
+            val info = artistInfo
+            if (info != null || artistNames.isNotEmpty()) {
+                Spacer(Modifier.height(22.dp))
+                Text("About the artist", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary, modifier = Modifier.padding(horizontal = 20.dp))
+                Spacer(Modifier.height(10.dp))
+                Box(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF242428))) {
+                    Column {
+                        coil.compose.AsyncImage(
+                            model = info?.imageUrl, contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().height(190.dp).background(Color(0xFF2E2E33))
+                        )
+                        Column(Modifier.padding(16.dp)) {
+                            Text(info?.name ?: artistNames.first(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary)
+                            Text("Artist", fontSize = 12.sp, color = OneUITextSecondary)
+                        }
+                    }
+                }
+            }
+
+            // Credits
+            Spacer(Modifier.height(24.dp))
+            Text("Credits", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary, modifier = Modifier.padding(horizontal = 20.dp))
+            Spacer(Modifier.height(8.dp))
+            artistNames.forEachIndexed { i, n ->
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    Text(n, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = OneUITextPrimary)
+                    Text(if (i == 0) "Main artist" else "Featured artist", fontSize = 12.sp, color = OneUITextSecondary)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            rows.filter { it.label != "Artist" && it.label != "Artists" }.forEach { r ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(r.label, color = OneUITextSecondary, fontSize = 14.sp, modifier = Modifier.weight(0.38f))
-                    Text(
-                        r.value, color = OneUITextPrimary, fontSize = 14.sp,
-                        textAlign = TextAlign.End, modifier = Modifier.weight(0.62f)
-                    )
+                    Text(r.label, color = OneUITextSecondary, fontSize = 13.sp, modifier = Modifier.weight(0.38f))
+                    Text(r.value, color = OneUITextPrimary, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.weight(0.62f))
+                }
+            }
+
+            // More from artist
+            if (more.isNotEmpty()) {
+                Spacer(Modifier.height(24.dp))
+                Text("More from ${artistNames.firstOrNull() ?: "this artist"}", fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    color = OneUITextPrimary, modifier = Modifier.padding(horizontal = 20.dp))
+                Spacer(Modifier.height(8.dp))
+                more.forEach { s ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { com.example.playback.PlaybackManager.playSong(s, more); onDismiss() }
+                            .padding(horizontal = 20.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = s.coverArtUrl ?: s.albumArtUri, contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2A2A2E))
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OneUITextPrimary, maxLines = 1)
+                            Text(s.artist, fontSize = 12.sp, color = OneUITextSecondary, maxLines = 1)
+                        }
+                    }
                 }
             }
         }

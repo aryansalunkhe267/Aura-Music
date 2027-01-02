@@ -105,7 +105,9 @@ class MainActivity : ComponentActivity() {
             val customWallpaperUri by settingsManager.customWallpaperUri.collectAsStateWithLifecycle()
             val wallpaperScrimAlpha by settingsManager.wallpaperScrimAlpha.collectAsStateWithLifecycle()
 
-            PulseMusicTheme(preset = currentThemePreset) {
+            val uiCtx = androidx.compose.ui.platform.LocalContext.current
+            remember { com.example.ui.UiPrefs.init(uiCtx); true }
+            PulseMusicTheme(preset = currentThemePreset, accentOverride = com.example.ui.UiPrefs.accent.value) {
                 // Media Deletion tracking for scoped storage prompt
                 var pendingDeleteSong by remember { mutableStateOf<SongEntity?>(null) }
 

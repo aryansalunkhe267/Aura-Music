@@ -220,7 +220,7 @@ fun EnhancedPlayerSheet(
     }
 
     val animatedDominantColor by animateColorAsState(
-        targetValue = dominantColor,
+        targetValue = if (com.example.ui.UiPrefs.albumColors.value) dominantColor else Color(0xFF1C1C1F),
         animationSpec = tween(700),
         label = "dominantColorAnim"
     )

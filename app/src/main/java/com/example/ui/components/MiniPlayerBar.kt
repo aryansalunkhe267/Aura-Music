@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -76,6 +77,20 @@ fun MiniPlayerBar(
             .clickable { onClick() }
             .testTag("mini_player_bar")
     ) {
+        val artUrl = song.coverArtUrl ?: song.albumArtUri
+        val tint = if (com.example.ui.UiPrefs.albumColors.value) com.example.ui.rememberArtColor(artUrl) else null
+        if (com.example.ui.UiPrefs.frosted.value && !artUrl.isNullOrBlank()) {
+            coil.compose.AsyncImage(
+                model = artUrl, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().then(
+                    if (android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(32.dp) else Modifier
+                )
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+        } else if (tint != null) {
+            Box(Modifier.fillMaxSize().background(tint.copy(alpha = 0.92f)))
+        }
         // Thin, minimal progress line along the top edge
         Box(
             modifier = Modifier

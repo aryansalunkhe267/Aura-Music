@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -136,6 +137,45 @@ fun SettingsScreen(
                 color = OneUITextPrimary
             )
         }
+
+        // Look & feel switches
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Text("Look & feel", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OneUITextPrimary)
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Album colours", color = OneUITextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tint the player, mini player and album pages from the cover", color = OneUITextSecondary, fontSize = 12.sp)
+                }
+                androidx.compose.material3.Switch(checked = com.example.ui.UiPrefs.albumColors.value, onCheckedChange = { com.example.ui.UiPrefs.setAlbumColors(it) })
+            }
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Frosted glass mini player", color = OneUITextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Blurred cover art behind the mini player (Android 12+)", color = OneUITextSecondary, fontSize = 12.sp)
+                }
+                androidx.compose.material3.Switch(checked = com.example.ui.UiPrefs.frosted.value, onCheckedChange = { com.example.ui.UiPrefs.setFrosted(it) })
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Accent colour", color = OneUITextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            val accents = listOf(0, 0xFFFA2D48.toInt(), 0xFFFF9500.toInt(), 0xFFFFD60A.toInt(), 0xFF30D158.toInt(), 0xFF64D2FF.toInt(), 0xFF0A84FF.toInt(), 0xFFBF5AF2.toInt(), 0xFFFF6482.toInt())
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                accents.forEach { c ->
+                    val sel = com.example.ui.UiPrefs.accent.value == c
+                    Box(
+                        modifier = Modifier.size(38.dp).clip(CircleShape)
+                            .background(if (c == 0) Color(0xFF3A3A3F) else Color(c))
+                            .then(if (sel) Modifier.border(3.dp, Color.White, CircleShape) else Modifier)
+                            .clickable { com.example.ui.UiPrefs.setAccent(c) },
+                        contentAlignment = Alignment.Center
+                    ) { if (c == 0) Text("A", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
+            Text("First circle = the theme's own colour", color = OneUITextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        Spacer(Modifier.height(10.dp))
 
         // Section 1: Extended Preset Themes
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {

@@ -73,6 +73,7 @@ import com.example.playback.PlaybackManager
 import com.example.ui.components.EditMetadataDialog
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -1173,6 +1174,15 @@ private fun AlbumsTabView(
     val albumGroups = remember(librarySongs) {
         librarySongs.groupBy { MetadataSanitizer.getCanonicalAlbum(it.album) }
     }
+    var openAlbum by remember { mutableStateOf<String?>(null) }
+    val playingId by com.example.playback.PlaybackManager.currentSong.collectAsState()
+    openAlbum?.let { nm ->
+        AlbumPage(
+            name = nm, songs = albumGroups[nm] ?: emptyList(), currentSongId = playingId?.id,
+            onPlay = onSongSelected, onBack = { openAlbum = null }
+        )
+        return
+    }
 
     if (albumGroups.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1197,9 +1207,7 @@ private fun AlbumsTabView(
                 colors = CardDefaults.cardColors(containerColor = OneUICardElevated),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        representative?.let { onSongSelected(it, albumTracks) }
-                    }
+                    .clickable { openAlbum = canonicalAlbumName }
             ) {
                 Column {
                     Box(

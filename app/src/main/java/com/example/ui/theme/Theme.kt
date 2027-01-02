@@ -9,13 +9,14 @@ import com.example.data.AppThemePreset
 @Composable
 fun PulseMusicTheme(
     preset: AppThemePreset = AppThemePreset.APPLE_GLASS,
+    accentOverride: Int = 0,
     content: @Composable () -> Unit
 ) {
     val colorScheme = darkColorScheme(
-        primary = Color(preset.primaryAccentHex),
+        primary = (if (accentOverride != 0) Color(accentOverride) else Color(preset.primaryAccentHex)),
         onPrimary = Color.Black,
         primaryContainer = Color(preset.cardColorHex),
-        onPrimaryContainer = Color(preset.primaryAccentHex),
+        onPrimaryContainer = (if (accentOverride != 0) Color(accentOverride) else Color(preset.primaryAccentHex)),
         secondary = Color(preset.secondaryAccentHex),
         onSecondary = Color.Black,
         surface = Color(preset.surfaceColorHex),
@@ -24,7 +25,7 @@ fun PulseMusicTheme(
         onBackground = Color(preset.textColorHex),
         surfaceVariant = Color(preset.cardColorHex),
         onSurfaceVariant = Color(0xFFA0AEC0),
-        outline = Color(preset.primaryAccentHex).copy(alpha = 0.3f)
+        outline = (if (accentOverride != 0) Color(accentOverride) else Color(preset.primaryAccentHex)).copy(alpha = 0.3f)
     )
 
     MaterialTheme(

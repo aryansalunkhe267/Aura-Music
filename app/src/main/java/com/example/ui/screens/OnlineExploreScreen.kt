@@ -163,6 +163,7 @@ fun OnlineExploreScreen(
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(focusSearchTrigger) { if (focusSearchTrigger > 0) { delay(150); try { searchFocus.requestFocus() } catch (_: Exception) {} } }
     var showStats by remember { mutableStateOf(false) }
+    var showWrapped by remember { mutableStateOf(false) }
     val chartCovers = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
     LaunchedEffect(Unit) {
         CHART_CHIPS.forEach { (_, q, _) ->
@@ -490,6 +491,12 @@ fun OnlineExploreScreen(
                         }
                         item {
                             Box(
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(Color(0xFF5B2EFF), Color(0xFFBF5AF2))))
+                                    .clickable { showWrapped = true }.padding(horizontal = 22.dp, vertical = 62.dp)
+                            ) { Text("Your Wrapped", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) }
+                        }
+                        item {
+                            Box(
                                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2A2E))
                                     .clickable { showStats = true }.padding(horizontal = 22.dp, vertical = 62.dp)
                             ) { Text("Your stats", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White) }
@@ -723,6 +730,13 @@ fun OnlineExploreScreen(
                 }
             }
         }
+    }
+    if (showWrapped) {
+        val wctx = androidx.compose.ui.platform.LocalContext.current
+        com.example.ui.components.WrappedDialog(
+            musicDao = com.example.data.MusicDatabase.getDatabase(wctx).musicDao(),
+            onDismiss = { showWrapped = false }
+        )
     }
     if (showStats) {
         val ctx = androidx.compose.ui.platform.LocalContext.current
